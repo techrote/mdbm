@@ -1,0 +1,90 @@
+{
+  "schema": "mdbm-long-line-responsiveness/1.0",
+  "source_sha256": "a1c4e567495b7797c9c502f603385df8b2d166553109fa003d06652e53409456",
+  "python": "3.12.16",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "measurement": "Single printable ASCII source line; caret/viewport near its end; headless 80x24 composed cells, no physical terminal timing.",
+  "sizes": {
+    "10000": {
+      "move_to": {
+        "samples": 5,
+        "median_ms": 2.699,
+        "max_ms": 5.467
+      },
+      "left_arrow": {
+        "samples": 5,
+        "median_ms": 7.459,
+        "max_ms": 10.183
+      },
+      "hit_test": {
+        "samples": 5,
+        "median_ms": 19.39,
+        "max_ms": 22.744
+      },
+      "composed_frame": {
+        "samples": 5,
+        "median_ms": 29.125,
+        "max_ms": 44.61
+      },
+      "previous_word": {
+        "samples": 5,
+        "median_ms": 3.12,
+        "max_ms": 6.869
+      }
+    },
+    "100000": {
+      "move_to": {
+        "samples": 5,
+        "median_ms": 30.342,
+        "max_ms": 47.109
+      },
+      "left_arrow": {
+        "samples": 5,
+        "median_ms": 51.486,
+        "max_ms": 63.206
+      },
+      "hit_test": {
+        "samples": 5,
+        "median_ms": 316.45,
+        "max_ms": 615.13
+      },
+      "composed_frame": {
+        "samples": 5,
+        "median_ms": 322.679,
+        "max_ms": 391.02
+      },
+      "previous_word": {
+        "samples": 5,
+        "median_ms": 32.586,
+        "max_ms": 44.064
+      }
+    },
+    "500000": {
+      "move_to": {
+        "samples": 5,
+        "median_ms": 152.909,
+        "max_ms": 163.872
+      },
+      "left_arrow": {
+        "samples": 5,
+        "median_ms": 334.487,
+        "max_ms": 395.241
+      },
+      "hit_test": {
+        "samples": 5,
+        "median_ms": 869.632,
+        "max_ms": 983.468
+      },
+      "composed_frame": {
+        "samples": 5,
+        "median_ms": 974.151,
+        "max_ms": 1058.855
+      },
+      "previous_word": {
+        "samples": 5,
+        "median_ms": 181.716,
+        "max_ms": 333.898
+      }
+    }
+  }
+}

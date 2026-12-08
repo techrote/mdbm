@@ -1,0 +1,90 @@
+{
+  "schema": "mdbm-long-line-responsiveness/1.0",
+  "source_sha256": "5d90c183c1135a3f5065de838faaeee95c3f311de3a6493e91f64d9f4ae06edc",
+  "python": "3.12.16",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "measurement": "Single printable ASCII source line; caret/viewport near its end; headless 80x24 composed cells, no physical terminal timing.",
+  "sizes": {
+    "10000": {
+      "move_to": {
+        "samples": 5,
+        "median_ms": 0.001,
+        "max_ms": 0.004
+      },
+      "left_arrow": {
+        "samples": 5,
+        "median_ms": 0.003,
+        "max_ms": 0.006
+      },
+      "hit_test": {
+        "samples": 5,
+        "median_ms": 0.009,
+        "max_ms": 0.011
+      },
+      "composed_frame": {
+        "samples": 5,
+        "median_ms": 6.522,
+        "max_ms": 7.588
+      },
+      "previous_word": {
+        "samples": 5,
+        "median_ms": 0.01,
+        "max_ms": 0.442
+      }
+    },
+    "100000": {
+      "move_to": {
+        "samples": 5,
+        "median_ms": 0.001,
+        "max_ms": 0.003
+      },
+      "left_arrow": {
+        "samples": 5,
+        "median_ms": 0.002,
+        "max_ms": 0.005
+      },
+      "hit_test": {
+        "samples": 5,
+        "median_ms": 0.084,
+        "max_ms": 0.1
+      },
+      "composed_frame": {
+        "samples": 5,
+        "median_ms": 3.058,
+        "max_ms": 6.608
+      },
+      "previous_word": {
+        "samples": 5,
+        "median_ms": 0.009,
+        "max_ms": 0.051
+      }
+    },
+    "500000": {
+      "move_to": {
+        "samples": 5,
+        "median_ms": 0.001,
+        "max_ms": 0.004
+      },
+      "left_arrow": {
+        "samples": 5,
+        "median_ms": 0.002,
+        "max_ms": 0.005
+      },
+      "hit_test": {
+        "samples": 5,
+        "median_ms": 0.431,
+        "max_ms": 0.49
+      },
+      "composed_frame": {
+        "samples": 5,
+        "median_ms": 4.011,
+        "max_ms": 6.843
+      },
+      "previous_word": {
+        "samples": 5,
+        "median_ms": 0.007,
+        "max_ms": 0.043
+      }
+    }
+  }
+}

@@ -74,3 +74,32 @@ def test_single_block_preview_limit(monkeypatch):
 def test_wrap_internal_limit():
     assert len(m.wrap_spans((m.Span('x'*10000),),1,max_rows=7))==7
     assert m.wrap_spans((m.Span('text'),),10,max_rows=0)==[]
+
+
+@pytest.mark.parametrize('titles,expected', [
+    (['A', 'A', 'A-1'], ['a', 'a-1', 'a-1-1']),
+    (['A', 'A-1', 'A'], ['a', 'a-1', 'a-2']),
+    (['A', 'A', 'A-1', 'A-1', 'A'],
+     ['a', 'a-1', 'a-1-1', 'a-1-2', 'a-2']),
+    (['界', '界', '界-1'], ['界', '界-1', '界-1-1']),
+])
+def test_heading_suffixes_never_collide_with_literal_names(titles, expected):
+    text='\n\n'.join('# '+title for title in titles)
+    parsed=m.MarkdownEngine().parse(text)
+    layout=m.make_preview_layout(parsed,50)
+    assert [heading.slug for heading in parsed.headings]==expected
+    for heading in parsed.headings:
+        row=layout.rows[layout.anchors[heading.slug]]
+        assert row.start==heading.source_line
+        assert row.anchor==heading.slug
+    assert len(layout.anchors)==len(titles)
+
+
+def test_heading_title_and_anchor_exclude_list_and_quote_decoration():
+    parsed=m.MarkdownEngine().parse('> # Nested\n\n1. # Nested\n\n# Nested')
+    assert [heading.title for heading in parsed.headings]==['Nested']*3
+    assert [heading.slug for heading in parsed.headings]==['nested','nested-1','nested-2']
+    layout=m.make_preview_layout(parsed,30)
+    assert set(layout.anchors)=={'nested','nested-1','nested-2'}
+    assert ''.join(s.text for s in layout.rows[layout.anchors['nested']].spans).startswith('│ ')
+    assert ''.join(s.text for s in layout.rows[layout.anchors['nested-1']].spans).startswith('1. ')
