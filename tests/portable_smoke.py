@@ -78,6 +78,19 @@ def main() -> None:
         launched=subprocess.run(command,cwd=work,env=environment,check=True,capture_output=True,text=True,timeout=15)
         assert 'MDBM ' in launched.stdout,launched
         print(launched.stdout.strip())
+        document=work/'argument with spaces 雪.md'
+        source='# PORTABLE_ARGUMENT_OK\n\nUTF-8: café 雪\n\nControl: \x1b retained\n'
+        document.write_text(source,encoding='utf-8')
+        command=['cmd.exe','/d','/c',str(app/'0Start.cmd'),str(document),
+                 '--safe-theme','--snapshot','80x24','--no-restore']
+        rendered=subprocess.run(command,cwd=work,env=environment,capture_output=True,timeout=20)
+        assert rendered.returncode==0,rendered.stderr.decode('utf-8',errors='replace')
+        snapshot=rendered.stdout.decode('utf-8')
+        assert len(snapshot.splitlines())==24 and 'PORTABLE_ARGUMENT_OK' in snapshot
+        assert 'café' in snapshot and '雪' in snapshot and '\x1b' not in snapshot
+        assert document.read_text(encoding='utf-8')==source
+        assert not (app/'.mdbm').exists() and not (work/'.mdbm').exists()
+        print('Launcher forwards spaced Unicode paths; real UTF-8 snapshot preserves source and writes no state.')
         print('Relocated 0Start.cmd passed with only System32 on PATH; SHA256 '+digest)
 
 

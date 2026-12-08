@@ -239,3 +239,28 @@ def test_github_fragment_and_directory_link_resolution():
     assert m.resolve_github_link(loc,"/docs/").directory
     assert m.parse_github_url("https://raw.githubusercontent.com/example/project/main/README.md").path=="README.md"
     assert m.parse_github_url("https://github.com/example/project/tree/main/docs").directory
+
+
+def test_remote_tree_paths_never_gain_windows_filesystem_semantics(tmp_path,monkeypatch):
+    from pathlib import PurePosixPath, PureWindowsPath
+    w=make_workspace(tmp_path)
+    def request(url,limit):
+        if '/contents/C%3Anotes.md' in url: return file_data('# Virtual file')
+        if '/contents/D%3Asection' in url:
+            return [{'type':'file','path':'D:section/guide.md'}]
+        if '/contents' in url:
+            return [{'type':'file','path':'C:notes.md'},{'type':'dir','path':'D:section'}]
+        return {'default_branch':'main'}
+    monkeypatch.setattr(w.github,'_request_json',request)
+    w.open_target('https://github.com/example/project')
+    # Representing a remote name must not use the local root's path flavour.
+    w.files.root=PureWindowsPath('C:/workspace')
+    rows=w.tree_rows()
+    assert [path.name for path,_,_,_ in rows]==['D:section','C:notes.md']
+    assert all(type(path) is PurePosixPath and path.is_absolute() for path,_,_,_ in rows)
+    w.tree_activate(0)
+    assert [path.name for path,_,_,_ in w.tree_rows()]==['D:section','guide.md','C:notes.md']
+    w.frame(100,30)
+    w.tree_activate(2)
+    assert w._active_state().github.path=='C:notes.md' and w.doc.text=='# Virtual file'
+    assert w.doc.path is None and w.doc.readonly

@@ -14,7 +14,11 @@ spec.loader.exec_module(builder)
 def test_portable_extractor_rejects_unsafe_names_before_any_write(tmp_path,name):
     archive=tmp_path/'archive.zip'; out=tmp_path/'out'
     with zipfile.ZipFile(archive,'w') as bundle:
-        bundle.writestr('valid.txt','first'); bundle.writestr(name,'bad')
+        bundle.writestr('valid.txt','first')
+        # ZipInfo normalizes backslashes on Windows construction. Store the
+        # actual untrusted spelling so the test exercises the archive reader.
+        info=zipfile.ZipInfo('placeholder');info.filename=name;info.orig_filename=name
+        bundle.writestr(info,'bad')
     with pytest.raises(ValueError): builder.checked_extract(archive,out)
     assert not out.exists()
 

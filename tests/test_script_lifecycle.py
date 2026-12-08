@@ -157,3 +157,56 @@ def test_launch_failure_stays_inside_output_budget(tmp_path):
     asyncio.run(runner.run(path,[],[path]))
     assert runner.returncode==-1 and runner.truncated
     assert len(runner.output.encode())<=12 and not runner.running
+
+
+@pytest.mark.skipif(os.name!='nt',reason='Native Windows launch gate')
+def test_windows_job_failure_does_not_execute_script(tmp_path,monkeypatch):
+    path=script(tmp_path,"from pathlib import Path\nPath('executed').touch()\n")
+    def refuse(self,pid):
+        raise OSError('injected job assignment failure')
+    monkeypatch.setattr(m._WindowsScriptJob,'assign',refuse)
+    runner=m.ScriptRunner()
+    asyncio.run(asyncio.wait_for(runner.run(path,[],[path]),5))
+    assert not (tmp_path/'executed').exists()
+    assert runner.returncode==-1 and 'job assignment failure' in runner.output
+    assert runner.process is not None and runner.process.returncode is not None
+
+
+@pytest.mark.skipif(os.name!='posix',reason='POSIX deliberate process-group escape')
+def test_escaped_output_holder_cannot_hang_cleanup(tmp_path):
+    child=script(tmp_path,"import os,time\nfrom pathlib import Path\n"
+                 "Path('escaped-pid').write_text(str(os.getpid()))\n"
+                 "print('escaped-ready',flush=True)\ntime.sleep(30)\n",'child.py')
+    path=script(tmp_path,"import subprocess,sys,time\nfrom pathlib import Path\n"
+                "subprocess.Popen([sys.executable,'child.py'],start_new_session=True)\n"
+                "while not Path('escaped-pid').exists(): time.sleep(.01)\n"
+                "print('parent-done',flush=True)\n")
+    runner=m.ScriptRunner()
+    async def scenario():
+        try:
+            await asyncio.wait_for(runner.run(path,[],[path]),5)
+            assert runner.returncode==0 and not runner.running
+            assert 'Output pipe closed after process cleanup timed out.' in runner.output
+        finally:
+            # The explicitly escaped process is intentionally beyond MDBM's
+            # ownership. The test is its owner and must reap its live resource.
+            pid_path=tmp_path/'escaped-pid'
+            if pid_path.exists():
+                with contextlib.suppress(ProcessLookupError): os.kill(int(pid_path.read_text()),signal.SIGKILL)
+    asyncio.run(scenario())
+
+
+def test_script_output_normalizes_crlf_and_cr_without_replacement_glyphs(tmp_path):
+    path=script(tmp_path,"import os\nos.write(1,b'one\\r\\ntwo\\rthree\\r')\n")
+    runner=m.ScriptRunner()
+    asyncio.run(runner.run(path,[],[path]))
+    assert runner.returncode==0
+    assert runner.output=='one\ntwo\nthree\n'
+
+
+def test_script_unicode_output_uses_utf8_even_with_ascii_parent_environment(tmp_path,monkeypatch):
+    path=script(tmp_path,"print('café 雪 ☃')\n")
+    monkeypatch.setenv('PYTHONIOENCODING','ascii')
+    runner=m.ScriptRunner()
+    asyncio.run(runner.run(path,[],[path]))
+    assert runner.returncode==0 and runner.output=='café 雪 ☃\n'

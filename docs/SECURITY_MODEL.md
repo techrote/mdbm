@@ -110,3 +110,51 @@ A failed theme retains the last known-good compiled scene or falls back to embed
 GitHub browsing is a separate, explicitly read-only source type; no remote URL becomes a local SafeFiles pathname. Only credential-free HTTPS URLs on `github.com` and `raw.githubusercontent.com` enter the native path. Requests use bounded, non-redirecting GitHub REST GETs exclusively to `api.github.com` with no token or cookie forwarding. API paths use validated repository owners, names, references, normalized repository-relative paths and encoded query parameters. Traversal, encoded separators, unsafe controls, non-Markdown file types and unsupported schemes are refused. Remote Markdown remains untrusted rendered text: HTML is literal, images are not fetched, links never execute scripts, and external browser navigation still needs confirmation.
 
 Remote document models reject all mutations. Workspace Save/Save As, mutation commands and remote-tree rename/trash/mkdir are explicitly blocked; paste and Vim edit paths are guarded in addition to the document-level check. Remote content is cached as key-checked, size-bounded, integrity-hashed private JSON in the existing state store, not under the local workspace tree. Explicit refresh may use stale cache on network failure; it never overwrites a local file. The cache and session restoration store public Markdown as local plaintext. The public GitHub API has rate limits and availability constraints; no authenticated GitHub reading or writing is provided by this implementation.
+
+### GitHub concurrency and cache identity
+
+Interactive GitHub reads have a dedicated serial worker with eight accepted
+requests, including completed results waiting for the controller. It does not
+share the durable disk-save queue. New document publication checks the originating
+workspace and recent document/caret/modal context; earlier distinct requests
+remain available as background tabs without stealing newer input. Refresh owns
+the original tab and model and cannot resurrect a closed tab. Shutdown abandons
+queued reads and disables cache publication before state ownership is released;
+an already running network call can finish within its transport timeout.
+
+Cache keys encode owner, repository, reference and path as separate components.
+For example, `feature/docs` plus `README.md` cannot alias `feature` plus
+`docs/README.md`. New session records store the same components explicitly,
+and generated URLs encode slash-bearing references. Disposable old cache
+identities are not trusted as new-format cache entries.
+
+The cache enforces 128 entries, 32 MiB of encoded payload in memory and
+64 MiB on disk. Disk eviction is serialized and only the primary state owner
+may publish or evict exact `gh-<sha256>.json` names. Recovery manifests,
+content-addressed recovery blobs, session metadata and source files are excluded.
+Cache writes are best effort; unavailable storage does not discard a successful
+remote read. These limits describe encoded cache payloads, not Python object
+overhead, active document memory or the recovery pool.
+
+### Coordinating open buffers and file operations
+
+Queued/running file opens reserve their source path and enclosing directory
+against Rename/Move and Trash, just as pending saves do. A delayed move/trash
+callback belongs to the original rooted `SafeFiles` instance. Rename also rejects
+a destination already represented by another open buffer, including a retained
+buffer whose file was removed externally. These checks prevent an asynchronous
+open from attaching to an already moved path and prevent two document identities
+from silently acquiring the same destination.
+
+Remote directory rows are virtual POSIX paths, independent of the host's local
+path flavour. Repository names such as `C:notes.md` cannot become drive-relative
+Windows filesystem paths. CLI URL requests start after the terminal and bounded
+network worker are ready; nonterminal interactive invocations fail before any
+remote request.
+
+Response reads check a monotonic deadline between bounded socket reads; the
+socket itself also has a timeout. JSON is bounded by response bytes, 64 nested
+container levels and 100,000 structural members before transport data is used.
+Malformed/incomplete responses can use an intact, semantically valid stale
+cache. A valid envelope hash alone does not admit a cache body of the wrong
+source type, directory, reference or document encoding.

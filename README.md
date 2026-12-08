@@ -64,9 +64,11 @@ MDBM can open Markdown files **directly from GitHub** without cloning a reposito
 
 During a session, use **Ctrl+O** or **File → Open GitHub Markdown URL** and enter a URL. The File menu also has a dedicated GitHub URL command. Markdown links to other Markdown files, relative directory paths and heading anchors open inside MDBM; other external web links continue to require browser confirmation. The left **Filesystem** tile switches to a lazy, expandable repository tree containing Markdown files and subdirectories. **Navigate → Browse current GitHub repository** opens its root index. **F5** refreshes the current GitHub document and repository root; a selected subdirectory can also be refreshed.
 
-A private application cache in the configured `.mdbm` state directory makes repeat opens faster and provides a stale/offline fallback. Cache freshness is ten minutes; F5 forces a network attempt, preserving available cached content when the GitHub API is unreachable. Session restore reopens cached remote tabs without network access. GitHub requests run on a background thread while the interactive UI is active, with timeouts and size limits.
+To edit remote content, choose **File → Create editable local copy**. MDBM opens a separate unsaved local tab and keeps the original GitHub tab available for reading and refresh. The copy participates in recovery and unsaved-change prompts immediately, including when its source is empty. **Save As** then chooses a destination inside the local workspace using the ordinary overwrite and open-document conflict checks. This action does not write to GitHub.
 
-**Current limitations:** Public GitHub repositories only; HTTPS only; GitHub Contents API rate limits apply, and very large files that the Contents API does not return in Base64 cannot be opened. Only Markdown documents and directories open internally; binary files and scripts are not fetched or executed. Private repositories, credentials, commits/PR editing and GitHub write operations are intentionally **not implemented**. Ref names containing slashes are resolved correctly when already known within an open repository; ambiguous pasted GitHub URLs may require using an unambiguous ref.
+A private application cache in the configured `.mdbm` state directory makes repeat opens faster and provides a stale/offline fallback. Cache freshness is ten minutes; F5 forces a network attempt, preserving available cached content when the GitHub API is unreachable. Session restore reopens cached remote tabs without network access. GitHub requests use a separate bounded background worker while the interactive UI is active, so a slow network read does not hold up local saves. Loads preserve newer edits, dialog focus and tab choices; closing a tab or changing the workspace prevents its pending result from taking over. At most eight requests are accepted at once, and repeated opens of the same pending document are combined. Cache payloads are limited to 128 entries, 32 MiB in memory and 64 MiB on disk; oldest disposable cache entries may be evicted, while local documents and recovery snapshots are retained.
+
+**Current limitations:** Public GitHub repositories only; HTTPS only; GitHub Contents API rate limits apply, and very large files that the Contents API does not return in Base64 cannot be opened. Only Markdown documents and directories open internally; binary files and scripts are not fetched or executed. Private repositories, credentials, commits/PR editing and GitHub write operations are intentionally **not implemented**. Ref names containing slashes survive session restore and generated URLs without ambiguity. In pasted URLs, encode a slash inside the ref as `%2F` (for example `blob/feature%2Fdocs/README.md`), or navigate from a repository with that known default branch. An unencoded slash can still be ambiguous between a branch component and a directory.
 
 ## Using the workspace
 
@@ -242,6 +244,11 @@ python mdbm.py --validate-theme themes/neon-circuitry.theme
 python mdbm.py --config mdbm.conf --diagnostics
 python mdbm.py examples/tour.md --snapshot 120x40
 ```
+
+`--snapshot WIDTHxHEIGHT` writes deterministic plain text in **UTF-8**, including
+when redirected to a file or pipe under a legacy Windows code page. It does not
+write session/recovery state or modify the source document. The interactive
+terminal continues to use its normal prompt_toolkit transport.
 
 `mdbm.conf` stays manually maintained; the program never rewrites its comments. It controls layout, artspace, input, appearance, capabilities, accessibility, scripts and recovery. Configuration bindings map a key sequence to an existing command ID. Invalid values fall back individually; conflicting bindings produce diagnostics. Some advanced semantic theme surfaces from the requested plan are not implemented yet; the implementation report identifies them rather than claiming complete 1.1 conformance.
 

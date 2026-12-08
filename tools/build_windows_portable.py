@@ -35,9 +35,10 @@ def checked_extract(archive: Path, destination: Path) -> None:
     """Validate all members before writing anything, including drive syntax."""
     with zipfile.ZipFile(archive) as source:
         for member in source.infolist():
-            path = PurePosixPath(member.filename)
-            if (path.is_absolute() or '..' in path.parts or '\\' in member.filename
-                    or ':' in member.filename or not path.parts
+            raw = member.orig_filename
+            path = PurePosixPath(raw)
+            if (path.is_absolute() or '..' in path.parts or '\\' in raw
+                    or ':' in raw or '\0' in raw or not path.parts
                     or (member.external_attr >> 16) & 0o170000 == 0o120000):
                 raise ValueError('Unsafe archive member: ' + member.filename)
         if sum(member.file_size for member in source.infolist()) > 200 * 1024 * 1024:

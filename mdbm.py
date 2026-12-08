@@ -24,6 +24,7 @@ import enum
 import errno
 import functools
 import hashlib
+import http.client
 import heapq
 import importlib.metadata
 import io
@@ -49,7 +50,7 @@ import uuid
 import webbrowser
 from array import array
 from dataclasses import dataclass, field, replace
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from types import MappingProxyType
 from typing import Any, Callable, Iterable, Iterator, Mapping, Sequence
 
@@ -2367,6 +2368,7 @@ _RECOVERY_NAME = re.compile(r'recovery(?:-[0-9a-f]{32})?\.json\Z')
 _STATE_LEASE_NAME = re.compile(r'lease-[0-9a-f]{32}\.json\Z')
 _RECOVERY_BLOB = re.compile(r'content-([0-9a-f]{64})\.bin\Z')
 _JSON_STRING_SPECIAL = re.compile(r'["\\]')
+_JSON_WHITESPACE = re.compile(r'[ \t\r\n]+')
 
 
 class StateFileLock:
@@ -2424,23 +2426,37 @@ class RecoveryJSONReader:
     documents. Framing values before json.loads avoids a second aggregate raw
     copy, and inventory never materializes document text.
     """
-    def __init__(self, stream: Any, max_bytes: int, metadata_only: bool, file_bytes: int = 0):
+    def __init__(self, stream: Any, max_bytes: int, metadata_only: bool, file_bytes: int = 0,
+                 cancelled: Callable[[],bool] | None = None):
         self.stream=stream; self.buffer=''; self.position=0
         self.max_bytes=max_bytes; self.metadata_only=metadata_only
-        self.metadata_bytes=0; self.file_bytes=file_bytes
+        self.metadata_bytes=0; self.file_bytes=file_bytes; self.cancelled=cancelled
 
     def peek(self) -> str:
         if self.position==len(self.buffer):
+            if self.cancelled is not None and self.cancelled(): raise CancelledWork()
             self.buffer=self.stream.read(65536); self.position=0
         return self.buffer[self.position:self.position+1]
 
+    def _charge_metadata(self, size: int) -> None:
+        self.metadata_bytes+=size
+        if self.metadata_bytes>RECOVERY_MANIFEST_BYTES:
+            raise MDBMError('Recovery metadata exceeds its aggregate size limit.')
+
     def whitespace(self) -> None:
-        while self.peek() and self.peek().isspace(): self.position+=1
+        while self.peek():
+            # Only JSON's four whitespace characters are syntax. Charge them
+            # too: a mostly-whitespace legacy envelope must not evade the
+            # metadata cap and monopolize the disk worker for gigabytes.
+            match=_JSON_WHITESPACE.match(self.buffer,self.position)
+            if match is None: return
+            self._charge_metadata(match.end()-self.position)
+            self.position=match.end()
 
     def expect(self, value: str) -> None:
         self.whitespace()
         if self.peek()!=value: raise MDBMError('Invalid recovery JSON framing.')
-        self.position+=1
+        self.position+=1; self._charge_metadata(1)
 
     def value(self, limit: int, capture: bool = True, metadata: bool = True) -> Any:
         self.whitespace(); first=self.peek()
@@ -2470,10 +2486,7 @@ class RecoveryJSONReader:
                     break
             chunk=self.buffer[start:self.position]; length+=len(chunk)
             if length>limit: raise MDBMError('Recovery field exceeds its size limit.')
-            if metadata:
-                self.metadata_bytes+=len(chunk.encode('utf-8'))
-                if self.metadata_bytes>RECOVERY_MANIFEST_BYTES:
-                    raise MDBMError('Recovery metadata exceeds its aggregate size limit.')
+            if metadata: self._charge_metadata(len(chunk.encode('utf-8')))
             if capture: parts.append(chunk)
             finished=(not quoted and depth==0 and ((first=='"' or first in '[{') or
                        self.position<len(self.buffer)))
@@ -2484,7 +2497,7 @@ class RecoveryJSONReader:
 
     def object(self, document: bool = False) -> dict[str,Any]:
         self.expect('{'); result={}; self.whitespace()
-        if self.peek()=='}': self.position+=1; return result
+        if self.peek()=='}': self.position+=1; self._charge_metadata(1); return result
         while True:
             if len(result)>=64: raise MDBMError('Recovery object has too many fields.')
             key=self.value(256)
@@ -2507,7 +2520,7 @@ class RecoveryJSONReader:
             if key=='schema' and result[key]=='mdbm-recovery/3.0' and self.file_bytes>RECOVERY_MANIFEST_BYTES:
                 raise MDBMError('Recovery manifest exceeds its size limit.')
             self.whitespace()
-            if self.peek()=='}': self.position+=1; return result
+            if self.peek()=='}': self.position+=1; self._charge_metadata(1); return result
             self.expect(',')
 
     def read(self) -> dict[str,Any]:
@@ -2688,14 +2701,15 @@ class StateStore:
             info=os.fstat(stream.fileno())
         return (info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns)
 
-    def _read_recovery(self, name: str, max_bytes: int, metadata_only: bool = False) -> dict[str,Any]:
+    def _read_recovery(self, name: str, max_bytes: int, metadata_only: bool = False,
+                       cancelled: Callable[[],bool] | None = None) -> dict[str,Any]:
         if not _RECOVERY_NAME.fullmatch(name): raise MDBMError('Invalid recovery snapshot name.')
         path=self._path(name)
         maximum=MAX_OPEN_DOCUMENTS*(6*max_bytes+RECOVERY_MANIFEST_BYTES)+RECOVERY_MANIFEST_BYTES
         with self._open_recovery_regular(path,text=True) as stream:
             file_bytes=os.fstat(stream.fileno()).st_size
             if file_bytes>maximum: raise MDBMError('Recovery exceeds its aggregate size limit.')
-            record=RecoveryJSONReader(stream,max_bytes,metadata_only,file_bytes).read()
+            record=RecoveryJSONReader(stream,max_bytes,metadata_only,file_bytes,cancelled).read()
         schema=record.get('schema')
         if schema not in ('mdbm-recovery/1.0','mdbm-recovery/2.0','mdbm-recovery/3.0'):
             raise MDBMError('Unsupported recovery format.')
@@ -2758,10 +2772,11 @@ class StateStore:
                 raise MDBMError('Recovery archive changed since inspection; refresh inventory.')
             return self._read_recovery(name,max_bytes)
 
-    def recovery_metadata(self, name: str, max_bytes: int) -> dict[str,Any]:
+    def recovery_metadata(self, name: str, max_bytes: int, *,
+                          cancelled: Callable[[],bool] | None = None) -> dict[str,Any]:
         self._require_recovery_enabled()
         with StateFileLock(self.directory/'recovery.guard',True):
-            return self._read_recovery(name,max_bytes,True)
+            return self._read_recovery(name,max_bytes,True,cancelled)
 
     def inspect_recovery_revision(self, name: str, max_bytes: int
                                   ) -> tuple[dict[str,Any] | None,str,tuple[int,int,int,int,int] | None]:
@@ -2820,7 +2835,8 @@ class StateStore:
 
     def recovery_inventory(self, offset: int = 0, limit: int = RECOVERY_PAGE_SIZE,
                            *, before: tuple[int,str] | None = None,
-                           strict_storage: bool = False) -> dict[str,Any]:
+                           strict_storage: bool = False,
+                           cancelled: Callable[[],bool] | None = None) -> dict[str,Any]:
         """Page using a stable keyset; retain aggregate storage accounting.
 
         The interactive inventory is best-effort, but a quota decision cannot
@@ -2830,6 +2846,7 @@ class StateStore:
         offset=max(0,offset); limit=max(1,min(100,limit)); newest=[]; total_bytes=0; total=0
         if not self.enabled: return {'entries':[],'total':0,'bytes':0,'offset':offset,'limit':limit}
         for path in self._snapshot_paths():
+            if cancelled is not None and cancelled(): raise CancelledWork()
             try:
                 st=path.lstat()
                 if not stat.S_ISREG(st.st_mode):
@@ -2849,6 +2866,7 @@ class StateStore:
                     raise MDBMError('Recovery storage usage cannot be verified: '+display_text(exc)) from None
                 continue
         for path in self.directory.iterdir():
+            if cancelled is not None and cancelled(): raise CancelledWork()
             if _RECOVERY_BLOB.fullmatch(path.name):
                 try: total_bytes+=path.lstat().st_size
                 except OSError as exc:
@@ -2908,6 +2926,9 @@ class StateStore:
 
     def _prepare_recovery(self, value: Mapping[str,Any]) -> tuple[list[dict[str,Any]],dict[str,str],bytes]:
         """Validate and encode a candidate without touching durable snapshots."""
+        if not isinstance(value,Mapping) or value.get('schema') not in (
+                'mdbm-recovery/1.0','mdbm-recovery/2.0','mdbm-recovery/3.0'):
+            raise MDBMError('Unsupported recovery format; previous snapshot retained.')
         schema=value.get('schema'); sources=([value] if schema=='mdbm-recovery/1.0' else value.get('documents'))
         if not isinstance(sources,list) or not sources or len(sources)>MAX_OPEN_DOCUMENTS:
             raise MDBMError('Recovery document set exceeds its limit.')
@@ -3171,7 +3192,7 @@ class StateStore:
             existing=self.read('lock.json',4096)
             if isinstance(existing,dict) and existing.get('token')==self.token:
                 with contextlib.suppress(OSError,MDBMError): self._path('lock.json').unlink()
-        self.owns_lock=False
+        self.owns_lock=False; self.enabled=False
         if self._owner_guard: self._owner_guard.close(); self._owner_guard=None
 
     def __del__(self) -> None:
@@ -3328,6 +3349,22 @@ class MarkdownEngine:
     def parse(self, text: str, generation: int = 0,
               cancelled: Callable[[],bool] | None = None) -> ParsedMarkdown:
         md=self.parser()
+        if cancelled:
+            if cancelled(): raise CancelledWork()
+            checks=0
+            def checkpoint(*_args: Any) -> bool:
+                nonlocal checks
+                checks+=1
+                if checks%64==1 and cancelled(): raise CancelledWork()
+                return False  # Observe parsing; never consume or classify input.
+            # Public parser rule hooks keep obsolete work cancellable during
+            # block/inline parsing, rather than only after md.parse returns.
+            # The alternate chains also cover paragraph/table continuation
+            # lines. Individual parser rules and initial indexing remain
+            # opaque; this is cooperative cancellation, not a hard deadline.
+            md.block.ruler.before('table','mdbm-checkpoint',checkpoint,
+                {'alt':['paragraph','reference','blockquote','list']})
+            md.inline.ruler.before('text','mdbm-checkpoint',checkpoint)
         tokens=md.parse(text)
         if cancelled and cancelled(): raise CancelledWork()
         diagnostics=[]
@@ -3429,13 +3466,16 @@ class MarkdownEngine:
                 if typ=='fence':
                     blocks.append(PreviewBlock('code-label',start,start+1,(Span('┌ '+language,'muted'),)))
                 lines: list[list[Span]]=[[]]
-                for tt,value in lex(token.content,lexer):
+                for lex_index,(tt,value) in enumerate(lex(token.content,lexer)):
+                    if lex_index%256==0 and cancelled and cancelled(): raise CancelledWork()
                     role='comment' if tt in Token.Comment else 'keyword' if tt in Token.Keyword else 'string' if tt in Token.Literal.String else 'number' if tt in Token.Literal.Number else 'code'
                     for j,part in enumerate(value.split('\n')):
+                        if j%256==0 and cancelled and cancelled(): raise CancelledWork()
                         if j: lines.append([])
                         if part: append_span(lines[-1],Span(part,role))
                 if lines and not lines[-1]: lines.pop()
                 for i,spans in enumerate(lines):
+                    if i%256==0 and cancelled and cancelled(): raise CancelledWork()
                     line_no=min(end-1,start+(1 if typ=='fence' else 0)+i)
                     blocks.append(PreviewBlock('code',line_no,line_no+1,tuple(spans) or (Span(' ','code'),)))
                 if typ=='fence': blocks.append(PreviewBlock('code-label',max(start,end-1),end,(Span('└','muted'),)))
@@ -3514,6 +3554,11 @@ def wrap_spans(spans: Sequence[Span], width: int, ascii_only: bool = False,
 def make_preview_layout(parsed: ParsedMarkdown, width: int, ascii_only: bool = False,
                         cancelled: Callable[[],bool] | None = None) -> PreviewLayout:
     width=max(1,width)
+    row_limit=max(0,MAX_PREVIEW_ROWS)
+    # One sentinel row distinguishes a document that exactly fits the budget
+    # from a truncated document. Only the latter may replace its final row with
+    # a warning. The sentinel is never published to the controller.
+    construction_limit=row_limit+1
     table_widths: dict[int,list[int]]={}
     for block in parsed.blocks:
         if cancelled and cancelled(): raise CancelledWork()
@@ -3529,7 +3574,7 @@ def make_preview_layout(parsed: ParsedMarkdown, width: int, ascii_only: bool = F
     previous_kind=''
     for bi,block in enumerate(parsed.blocks):
         if cancelled and cancelled(): raise CancelledWork()
-        if len(rows)>=MAX_PREVIEW_ROWS:
+        if len(rows)>=construction_limit:
             break
         if rows and block.kind in ('heading','paragraph','quote','footnote') and previous_kind not in ('list','code-label'):
             rows.append(PreviewRow((),block.start,block.end,bi))
@@ -3537,7 +3582,7 @@ def make_preview_layout(parsed: ParsedMarkdown, width: int, ascii_only: bool = F
         if block.anchor: anchors[block.anchor]=len(rows)
         if block.cells and width>=4*len(block.cells)+1:
             widths=table_widths[block.table_id]
-            cell_rows=[wrap_spans(cell,widths[i],ascii_only,max_rows=max(0,MAX_PREVIEW_ROWS-len(rows)),cancelled=cancelled) for i,cell in enumerate(block.cells)]
+            cell_rows=[wrap_spans(cell,widths[i],ascii_only,max_rows=max(0,construction_limit-len(rows)),cancelled=cancelled) for i,cell in enumerate(block.cells)]
             for ri in range(max(map(len,cell_rows))):
                 spans=[Span('| ' if ascii_only else '│ ','border')]
                 for ci,lines in enumerate(cell_rows):
@@ -3546,7 +3591,7 @@ def make_preview_layout(parsed: ParsedMarkdown, width: int, ascii_only: bool = F
                     occupied=sum(width_of(s.text,ascii_only) for s in items)
                     spans.append(Span(' '*(widths[ci]-occupied)+((' |' if ascii_only else ' │') if ci==len(cell_rows)-1 else (' | ' if ascii_only else ' │ ')),'border'))
                 rows.append(PreviewRow(tuple(spans),block.start,block.end,bi,block.anchor if ri==0 else ''))
-            if block.kind=='table-header' and len(rows)<MAX_PREVIEW_ROWS:
+            if block.kind=='table-header' and len(rows)<construction_limit:
                 rows.append(PreviewRow((Span(('-' if ascii_only else '─')*min(width,sum(widths)+3*len(widths)+1),'border'),),block.start,block.end,bi))
         else:
             spans=block.spans
@@ -3558,13 +3603,21 @@ def make_preview_layout(parsed: ParsedMarkdown, width: int, ascii_only: bool = F
                 spans=tuple(joined)
             if block.kind=='rule': spans=(Span(('-' if ascii_only else '─')*width,'border'),)
             if block.kind=='code': spans=(Span('  ','code'),)+spans
-            for ri,items in enumerate(wrap_spans(spans,width,ascii_only,block.kind=='code',max(0,MAX_PREVIEW_ROWS-len(rows)),cancelled)):
+            for ri,items in enumerate(wrap_spans(spans,width,ascii_only,block.kind=='code',max(0,construction_limit-len(rows)),cancelled)):
                 rows.append(PreviewRow(items,block.start,block.end,bi,block.anchor if ri==0 else ''))
         previous_kind=block.kind
-    if len(rows)>=MAX_PREVIEW_ROWS and rows:
-        final=rows[-1]
-        warning=wrap_spans((Span('Preview limit; source retained.','diagnostic'),),width,ascii_only,max_rows=1)[0]
-        rows[-1]=replace(final,spans=warning)
+    truncated=len(rows)>row_limit
+    if truncated:
+        rows=rows[:row_limit]
+        if rows:
+            final=rows[-1]
+            warning=wrap_spans((Span('Preview limit; source retained.','diagnostic'),),width,ascii_only,max_rows=1)[0]
+            rows[-1]=replace(final,spans=warning,anchor='')
+    # A block may start after a budget-filling separator, and the last content
+    # row may have become the warning. Never advertise an absent destination.
+    anchor_limit=len(rows)-(1 if truncated and rows else 0)
+    anchors={anchor:row for anchor,row in anchors.items() if row<anchor_limit}
+    source={line:row for line,row in source.items() if row<len(rows)}
     sorted_sources=sorted(source)
     return PreviewLayout(parsed.generation,width,tuple(rows),tuple(sorted_sources),
                           tuple(source[s] for s in sorted_sources),MappingProxyType(anchors),ascii_only)
@@ -3590,12 +3643,16 @@ REPO = re.compile(r"[A-Za-z0-9_.-]{1,100}\Z")
 MARKDOWN = (".md", ".markdown", ".mdown")
 CACHE_TTL = 10 * 60
 MAX_URL = 4096
+GITHUB_CACHE_ENTRIES = 128
+GITHUB_CACHE_MEMORY_BYTES = 32 * 1024 * 1024
+GITHUB_CACHE_DISK_BYTES = 64 * 1024 * 1024
+_GITHUB_CACHE_NAME = re.compile(r'gh-[0-9a-f]{64}\.json\Z')
 
 
 def _safe_segment(value: str) -> str:
     if not value or value in (".", "..") or "\\" in value or "/" in value:
         raise GitHubError("GitHub path contains an invalid segment.")
-    if any(ord(c) < 32 or ord(c) == 127 or c in "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069" for c in value):
+    if any(unsafe_codepoint(c) for c in value):
         raise GitHubError("GitHub path contains unsafe characters.")
     return value
 
@@ -3619,7 +3676,7 @@ def _fragment(value: str) -> str:
         fragment = urllib.parse.unquote(value, errors="strict")
     except UnicodeDecodeError:
         raise GitHubError("Invalid GitHub heading fragment.") from None
-    if len(fragment) > 256 or any(ord(ch) < 32 or ord(ch) == 127 for ch in fragment):
+    if len(fragment) > 256 or any(unsafe_codepoint(ch) for ch in fragment):
         raise GitHubError("Unsafe GitHub heading fragment.")
     return fragment
 
@@ -3633,12 +3690,25 @@ class GitHubLocation:
     directory: bool = True
     fragment: str = ""
 
+    def __post_init__(self) -> None:
+        if (not isinstance(self.owner,str) or not OWNER.fullmatch(self.owner) or
+                not isinstance(self.repo,str) or not REPO.fullmatch(self.repo) or self.repo in ('.','..')):
+            raise GitHubError('Invalid GitHub owner or repository.')
+        if (not isinstance(self.ref,str) or not isinstance(self.path,str) or
+                _path(self.ref)!=self.ref or _path(self.path)!=self.path or type(self.directory) is not bool):
+            raise GitHubError('Invalid GitHub reference or repository path.')
+        if not self.directory and (not self.path or not is_markdown(self.path)):
+            raise GitHubError('Only GitHub Markdown files can be opened in MDBM.')
+        if (not isinstance(self.fragment,str) or len(self.fragment)>256 or
+                any(unsafe_codepoint(ch) for ch in self.fragment)):
+            raise GitHubError('Unsafe GitHub heading fragment.')
+
     @property
     def url(self) -> str:
         base = f"https://github.com/{self.owner}/{self.repo}"
         if self.ref:
             kind = "tree" if self.directory else "blob"
-            base += f"/{kind}/{urllib.parse.quote(self.ref, safe='/')}"
+            base += f"/{kind}/{urllib.parse.quote(self.ref, safe='')}"
             if self.path:
                 base += "/" + urllib.parse.quote(self.path, safe="/")
         return base + ("#" + urllib.parse.quote(self.fragment, safe="-._~") if self.fragment else "")
@@ -3663,48 +3733,49 @@ def is_markdown(path: str) -> bool:
 
 
 def parse_github_url(value: str, current: GitHubLocation | None = None) -> GitHubLocation | None:
-    """Recognize GitHub repository/blob/tree and raw URLs, not arbitrary URLs."""
+    """Recognize repository/blob/tree/raw URLs and explicitly encoded slash refs."""
     if not isinstance(value, str) or len(value) > MAX_URL:
         raise GitHubError("GitHub URL exceeds the supported length.")
-    parsed = urllib.parse.urlsplit(value)
-    host = (parsed.hostname or "").lower()
+    if any(unsafe_codepoint(ch) for ch in value):
+        raise GitHubError("GitHub URL contains unsafe characters.")
+    try:
+        parsed = urllib.parse.urlsplit(value)
+        host = (parsed.hostname or "").lower()
+        port = parsed.port
+    except ValueError:
+        raise GitHubError('Invalid GitHub URL.') from None
     if host not in ("github.com", "raw.githubusercontent.com"):
         return None
-    if parsed.scheme != "https" or parsed.username or parsed.password or parsed.port not in (None, 443):
+    if parsed.scheme != "https" or parsed.username or parsed.password or port not in (None, 443):
         raise GitHubError("Only credential-free HTTPS GitHub URLs are supported.")
     if parsed.query and parsed.query != "plain=1":
         raise GitHubError("Unsupported GitHub URL query; use the canonical file URL.")
-    parts = _path(parsed.path, encoded=True).split("/")
-    if len(parts) < 2 or not OWNER.fullmatch(parts[0]) or not REPO.fullmatch(parts[1]) or parts[1] in (".", ".."):
+    pieces=parsed.path.strip('/').split('/')
+    if len(pieces)<2:
         raise GitHubError("Expected a GitHub owner and repository.")
-    owner, repo = parts[:2]
+    owner,repo=(_path(piece,encoded=True) for piece in pieces[:2])
     fragment = _fragment(parsed.fragment)
     if host == "raw.githubusercontent.com":
-        if len(parts) < 4:
+        if len(pieces) < 4:
             raise GitHubError("Raw GitHub URLs must identify a Markdown file.")
-        ref, path = parts[2], "/".join(parts[3:])
-        kind = "blob"
-    elif len(parts) == 2:
+        kind,reference,pathparts='blob',pieces[2],pieces[3:]
+    elif len(pieces) == 2:
         return GitHubLocation(owner, repo, "", "", True, fragment)
-    elif len(parts) >= 4 and parts[2] in ("blob", "tree", "raw"):
-        kind, ref = parts[2], parts[3]
-        path = "/".join(parts[4:])
-        if current is not None and (owner.casefold(), repo.casefold()) == (current.owner.casefold(), current.repo.casefold()):
-            # Once a branch is known, resolve links with slash-containing refs
-            # without treating their trailing components as directory names.
-            tail = "/".join(parts[3:])
-            if tail == current.ref or tail.startswith(current.ref + "/"):
-                ref, path = current.ref, tail[len(current.ref):].lstrip("/")
+    elif len(pieces) >= 4 and pieces[2] in ("blob", "tree", "raw"):
+        kind,reference,pathparts=pieces[2],pieces[3],pieces[4:]
     else:
         return None
-    if not ref:
-        raise GitHubError("Missing GitHub branch or commit reference.")
-    directory = kind == "tree"
-    if not directory and not path:
-        raise GitHubError("GitHub file URL is missing its Markdown path.")
-    if not directory and not is_markdown(path):
-        raise GitHubError("Only GitHub Markdown files can be opened in MDBM.")
-    return GitHubLocation(owner, repo, ref, path, directory, fragment)
+    try: ref=urllib.parse.unquote(reference,errors='strict')
+    except UnicodeDecodeError: raise GitHubError('Invalid GitHub reference encoding.') from None
+    # Encoded '/' is permitted only in the reference component. File path
+    # segments still reject encoded separators and repository traversal.
+    if not ref or _path(ref)!=ref: raise GitHubError('Invalid GitHub reference.')
+    path='/'.join(_path(piece,encoded=True) for piece in pathparts)
+    if current is not None and (owner.casefold(),repo.casefold())==current.key[:2]:
+        tail=ref+('/'+path if path else '')
+        if tail==current.ref or tail.startswith(current.ref+'/'):
+            ref,path=current.ref,tail[len(current.ref):].lstrip('/')
+    return GitHubLocation(owner,repo,ref,path,kind=='tree',fragment)
 
 
 def resolve_github_link(current: GitHubLocation, href: str) -> GitHubLocation | None:
@@ -3753,13 +3824,28 @@ def resolve_github_link(current: GitHubLocation, href: str) -> GitHubLocation | 
     return replace(current, path=normalized, directory=directory, fragment=fragment)
 
 
+def github_cache_key(kind: str, loc: GitHubLocation, path: str = '') -> str:
+    # A ref may contain '/' and '@'; separator concatenation aliases different
+    # revisions and paths. Structured keys preserve each exact component.
+    return json.dumps([kind,loc.owner.casefold(),loc.repo.casefold(),loc.ref,path],
+                      ensure_ascii=True,separators=(',',':'))
+
+
 class GitHubCache:
-    """Bounded, key-checked memory plus optional private StateStore cache."""
+    """Integrity-checked cache with aggregate memory and disk budgets.
+
+    Cache entries are disposable public data. Only the primary state owner
+    evicts names from the cache namespace; document/recovery files are never
+    candidates. Encoded byte limits bound payloads, not Python object overhead.
+    """
 
     def __init__(self, store: Any = None, max_bytes: int = 16 * 1024 * 1024):
         self.store = store
         self.max_bytes = max_bytes
-        self.memory: dict[str, dict[str, Any]] = {}
+        self.record_limit = max(4 * 1024 * 1024, max_bytes * 3 + 1024 * 1024)
+        self.memory: collections.OrderedDict[str, dict[str, Any]] = collections.OrderedDict()
+        self.memory_sizes: dict[str, int] = {}
+        self.memory_bytes = 0
         self.lock = threading.RLock()
         self.closed = False
 
@@ -3772,12 +3858,28 @@ class GitHubCache:
     def _name(key: str) -> str:
         return "gh-" + hashlib.sha256(key.encode("utf-8")).hexdigest() + ".json"
 
+    def _remember(self, key: str, record: dict[str,Any], size: int) -> None:
+        if key in self.memory:
+            del self.memory[key]
+            self.memory_bytes-=self.memory_sizes.pop(key)
+        if size>GITHUB_CACHE_MEMORY_BYTES: return
+        while self.memory and (len(self.memory)>=GITHUB_CACHE_ENTRIES or
+                               self.memory_bytes+size>GITHUB_CACHE_MEMORY_BYTES):
+            old,_=self.memory.popitem(last=False)
+            self.memory_bytes-=self.memory_sizes.pop(old)
+        if GITHUB_CACHE_ENTRIES<=0: return
+        self.memory[key]=record; self.memory_sizes[key]=size; self.memory_bytes+=size
+
     def get(self, key: str) -> dict[str, Any] | None:
         with self.lock:
+            if self.closed: return None
             record = self.memory.get(key)
-            if record is None and self.store is not None:
-                record = self.store.read(self._name(key), self.max_bytes * 3 + 1024 * 1024)
-            if not isinstance(record, dict) or record.get("schema") != "mdbm-github-cache/1" or record.get("key") != key:
+            if record is not None:
+                self.memory.move_to_end(key)
+                return record
+            if self.store is not None:
+                record = self.store.read(self._name(key), self.record_limit)
+            if not isinstance(record, dict) or record.get("schema") != "mdbm-github-cache/2" or record.get("key") != key:
                 return None
             timestamp = record.get("timestamp")
             body = record.get("body")
@@ -3785,30 +3887,58 @@ class GitHubCache:
                 return None
             try:
                 encoded = json.dumps(body, ensure_ascii=True, sort_keys=True).encode("utf-8")
-            except (TypeError, ValueError):
+                size = len(json.dumps(record, ensure_ascii=True, separators=(',',':')).encode('utf-8'))
+            except (TypeError, ValueError, RecursionError, UnicodeError):
                 return None
-            if len(encoded) > self.max_bytes * 3 or hashlib.sha256(encoded).hexdigest() != record.get("digest"):
+            if size>self.record_limit or hashlib.sha256(encoded).hexdigest() != record.get("digest"):
                 return None
-            self.memory[key] = record
+            self._remember(key,record,size)
             return record
 
-    def put(self, key: str, body: Any) -> None:
-        encoded = json.dumps(body, ensure_ascii=True, sort_keys=True).encode("utf-8")
-        if len(encoded) > self.max_bytes * 3:
+    def _persist(self, key: str, record: dict[str,Any], size: int) -> None:
+        store=self.store
+        if store is None or not store.enabled or not store.owns_lock or size>GITHUB_CACHE_DISK_BYTES:
             return
-        record = {"schema": "mdbm-github-cache/1", "key": key, "timestamp": time.time(),
-                  "digest": hashlib.sha256(encoded).hexdigest(), "body": body}
+        name=self._name(key)
+        directory=getattr(store,'directory',None)
+        if directory is None:  # Injectable in-memory stores used by transports.
+            store.write(name,record); return
+        with StateFileLock(directory/'github-cache.guard',True):
+            candidates=[]
+            with os.scandir(directory) as entries:
+                for entry in entries:
+                    if not _GITHUB_CACHE_NAME.fullmatch(entry.name): continue
+                    try: info=entry.stat(follow_symlinks=False)
+                    except FileNotFoundError: continue
+                    if not stat.S_ISREG(info.st_mode): continue
+                    candidates.append((info.st_mtime_ns,entry.name,info.st_size))
+            # Reserve both the new record and its count before atomic publish.
+            # A replaced cache record is accounted once, including smaller updates.
+            retained=[item for item in candidates if item[1]!=name]
+            total=sum(item[2] for item in retained)+size
+            count=len(retained)+1
+            for _,old,length in sorted(retained):
+                if total<=GITHUB_CACHE_DISK_BYTES and count<=GITHUB_CACHE_ENTRIES: break
+                path=store._path(old)
+                # StateStore refuses links; unlink never traverses their targets.
+                path.unlink(missing_ok=True); total-=length; count-=1
+            if total>GITHUB_CACHE_DISK_BYTES or count>GITHUB_CACHE_ENTRIES: return
+            store.write(name,record)
+
+    def put(self, key: str, body: Any) -> None:
+        try:
+            encoded = json.dumps(body, ensure_ascii=True, sort_keys=True).encode("utf-8")
+            record = {"schema": "mdbm-github-cache/2", "key": key, "timestamp": time.time(),
+                      "digest": hashlib.sha256(encoded).hexdigest(), "body": body}
+            size=len(json.dumps(record,ensure_ascii=True,separators=(',',':')).encode('utf-8'))
+        except (TypeError, ValueError, RecursionError, UnicodeError): return
+        if size>self.record_limit: return
         with self.lock:
             if self.closed: return
-            if len(self.memory) >= 128:
-                self.memory.pop(next(iter(self.memory)))
-            self.memory[key] = record
-            if self.store is not None and self.store.enabled and self.store.owns_lock:
-                # Caching is best-effort: failure cannot damage source documents.
-                try:
-                    self.store.write(self._name(key), record)
-                except (OSError, ValueError):
-                    pass
+            self._remember(key,record,size)
+            # Cache failure must not turn a successful remote read into an error.
+            try: self._persist(key,record,size)
+            except (OSError,ValueError,MDBMError): pass
 
 
 class GitHubClient:
@@ -3824,8 +3954,14 @@ class GitHubClient:
         self.cache.close()
 
     def _request_json(self, url: str, limit: int) -> Any:
-        parts = urllib.parse.urlsplit(url)
-        if parts.scheme != "https" or parts.hostname != "api.github.com":
+        try:
+            parts = urllib.parse.urlsplit(url)
+            permitted=(parts.scheme=='https' and parts.hostname=='api.github.com' and
+                       parts.port in (None,443) and not parts.username and not parts.password and
+                       not parts.fragment and parts.path.startswith('/repos/') and
+                       not any(unsafe_codepoint(ch) or ch.isspace() for ch in url))
+        except ValueError: permitted=False
+        if not permitted or self.cache.closed:
             raise GitHubError("GitHub API request was rejected.")
         req = urllib.request.Request(url, headers={
             "Accept": "application/vnd.github+json", "User-Agent": "mdbm-readonly/1.0",
@@ -3833,36 +3969,58 @@ class GitHubClient:
         class NoRedirect(urllib.request.HTTPRedirectHandler):
             def redirect_request(self, req, fp, code, msg, headers, newurl):
                 raise GitHubError("GitHub API redirects are not followed.")
+        deadline=time.monotonic()+self.timeout
         try:
             with urllib.request.build_opener(NoRedirect()).open(req, timeout=self.timeout) as response:
                 if response.headers.get("Content-Length") and int(response.headers["Content-Length"]) > limit:
                     raise GitHubError("GitHub response exceeds the size budget.")
-                raw = response.read(limit + 1)
-                if len(raw) > limit:
-                    raise GitHubError("GitHub response exceeds the size budget.")
-                return json.loads(raw.decode("utf-8"))
+                raw=bytearray()
+                while True:
+                    if self.cache.closed: raise GitHubError('GitHub client is closed.')
+                    if time.monotonic()>deadline: raise GitHubError('GitHub response timed out.')
+                    # read1 performs at most one buffered socket read, allowing
+                    # progress/closure checks even when bytes trickle in slowly.
+                    chunk=response.read1(min(65536,limit+1-len(raw)))
+                    if not chunk: break
+                    raw.extend(chunk)
+                    if len(raw)>limit: raise GitHubError("GitHub response exceeds the size budget.")
+                payload=json.loads(raw.decode('utf-8'))
+                pending=[(payload,0)]; remaining=100000
+                while pending:
+                    node,depth=pending.pop()
+                    if not isinstance(node,(dict,list)): continue
+                    if depth>64: raise GitHubError('GitHub JSON exceeds the nesting budget.')
+                    remaining-=len(node)
+                    if remaining<0: raise GitHubError('GitHub JSON exceeds the structure budget.')
+                    values=node.values() if isinstance(node,dict) else node
+                    pending.extend((child,depth+1) for child in values if isinstance(child,(dict,list)))
+                return payload
         except urllib.error.HTTPError as exc:
             if exc.code in (401, 403, 429):
                 raise GitHubError("GitHub API unavailable or rate-limited (public read-only mode).") from None
             if exc.code == 404:
                 raise GitHubError("GitHub repository, directory, ref or document not found.") from None
             raise GitHubError(f"GitHub API returned HTTP {exc.code}.") from None
-        except (urllib.error.URLError, TimeoutError, UnicodeError, ValueError) as exc:
-            if isinstance(exc, GitHubError):
-                raise
+        except (OSError, http.client.HTTPException, UnicodeError, ValueError, RecursionError) as exc:
+            if isinstance(exc, GitHubError): raise
             raise GitHubError("Cannot read GitHub API; check the network or use a cached document.") from None
 
     @staticmethod
     def _api(loc: GitHubLocation, suffix: str = "") -> str:
         return f"https://api.github.com/repos/{loc.owner}/{loc.repo}{suffix}"
 
-    def _get(self, key: str, refresh: bool, loader) -> tuple[Any, str]:
+    def _get(self, key: str, refresh: bool, loader,
+             validate: Callable[[Any],Any] | None = None) -> tuple[Any, str]:
         if self.cache.closed: raise GitHubError("GitHub client is closed.")
         record = self.cache.get(key)
+        if record is not None and validate is not None:
+            try: validate(record['body'])
+            except (GitHubError,UnicodeError,TypeError,ValueError): record=None
         if record is not None and not refresh and time.time() - record["timestamp"] < CACHE_TTL:
             return record["body"], "cache"
         try:
             body = loader()
+            if validate is not None: validate(body)
         except GitHubError:
             if record is not None:
                 return record["body"], "stale cache"
@@ -3870,20 +4028,44 @@ class GitHubClient:
         self.cache.put(key, body)
         return body, "network"
 
+    @staticmethod
+    def _default_branch(body: Any) -> str:
+        value=body.get('default_branch') if isinstance(body,dict) else None
+        if not isinstance(value,str) or not value or _path(value)!=value:
+            raise GitHubError("GitHub did not provide a valid default branch.")
+        return value
+
+    def _validate_document(self, body: Any) -> None:
+        try: valid=isinstance(body,str) and len(body.encode('utf-8'))<=self.max_bytes
+        except UnicodeError: valid=False
+        if not valid: raise GitHubError('Invalid cached GitHub document.')
+
+    @staticmethod
+    def _directory_entries(payload: Any, path: str) -> tuple[GitHubEntry,...]:
+        if not isinstance(payload,list) or len(payload)>1000:
+            raise GitHubError('Invalid cached GitHub directory listing.')
+        rows=[]; seen=set()
+        for item in payload:
+            if not isinstance(item,dict) or not isinstance(item.get('path'),str) or type(item.get('directory')) is not bool:
+                raise GitHubError('Invalid cached GitHub directory entry.')
+            normalized=_path(item['path'])
+            if (not normalized or normalized!=item['path'] or posixpath.dirname(normalized)!=path or
+                    (not item['directory'] and not is_markdown(normalized)) or normalized in seen):
+                raise GitHubError('Invalid cached GitHub directory entry.')
+            seen.add(normalized); rows.append(GitHubEntry(normalized,item['directory']))
+        return tuple(rows)
+
     def resolve(self, loc: GitHubLocation) -> GitHubLocation:
-        if loc.ref:
-            return loc
-        key = f"default:{loc.owner.casefold()}/{loc.repo.casefold()}"
-        body, _ = self._get(key, False, lambda: self._request_json(self._api(loc), 1024 * 1024))
-        if not isinstance(body, dict) or not isinstance(body.get("default_branch"), str):
-            raise GitHubError("GitHub did not provide the repository's default branch.")
-        return replace(loc, ref=_path(body["default_branch"]))
+        if loc.ref: return loc
+        key=github_cache_key('default',replace(loc,ref=''))
+        body,_=self._get(key,False,lambda:self._request_json(self._api(loc),1024*1024),self._default_branch)
+        return replace(loc,ref=self._default_branch(body))
 
     def document(self, loc: GitHubLocation, refresh: bool = False) -> tuple[str, str]:
         loc = self.resolve(loc)
         if loc.directory or not is_markdown(loc.path):
             raise GitHubError("A GitHub Markdown file is required.")
-        key = f"doc:{loc.owner.casefold()}/{loc.repo.casefold()}@{loc.ref}/{loc.path}"
+        key = github_cache_key("document",loc,loc.path)
         def download() -> str:
             path = urllib.parse.quote(loc.path, safe="/")
             query = urllib.parse.urlencode({"ref": loc.ref})
@@ -3901,32 +4083,33 @@ class GitHubClient:
                 if len(raw) > self.max_bytes:
                     raise GitHubError("GitHub Markdown file exceeds the configured size limit.")
                 return raw.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
-            except (binascii.Error, UnicodeError):
+            except (binascii.Error, UnicodeError, ValueError) as exc:
+                if isinstance(exc,GitHubError): raise
                 raise GitHubError("GitHub Markdown file is not valid UTF-8/base64.") from None
-        text, source = self._get(key, refresh, download)
-        if not isinstance(text, str) or len(text.encode("utf-8")) > self.max_bytes:
-            raise GitHubError("Invalid cached GitHub document.")
-        return text, source
+        return self._get(key,refresh,download,self._validate_document)
 
     def cached_document(self, loc: GitHubLocation) -> str | None:
         if loc.directory or not loc.ref:
             return None
-        key = f"doc:{loc.owner.casefold()}/{loc.repo.casefold()}@{loc.ref}/{loc.path}"
+        key = github_cache_key("document",loc,loc.path)
         cached = self.cache.get(key)
         body = cached.get("body") if cached else None
-        return body if isinstance(body, str) and len(body.encode("utf-8")) <= self.max_bytes else None
+        try: self._validate_document(body)
+        except GitHubError: return None
+        return body
 
     def directory(self, loc: GitHubLocation, path: str = "", refresh: bool = False) -> tuple[tuple[GitHubEntry, ...], str]:
         loc = self.resolve(loc)
         path = _path(path)
-        key = f"dir:{loc.owner.casefold()}/{loc.repo.casefold()}@{loc.ref}/{path}"
+        key = github_cache_key("directory",loc,path)
         def download():
             endpoint = "/contents" + ("/" + urllib.parse.quote(path, safe="/") if path else "")
             payload = self._request_json(self._api(loc, endpoint) + "?" + urllib.parse.urlencode({"ref": loc.ref}), 4 * 1024 * 1024)
             if not isinstance(payload, list):
                 raise GitHubError("GitHub path is not a directory.")
-            output = []
-            for item in payload[:1000]:
+            if len(payload)>1000: raise GitHubError('GitHub directory exceeds the entry budget.')
+            output = []; seen=set()
+            for item in payload:
                 if not isinstance(item, dict) or item.get("type") not in ("dir", "file"):
                     continue
                 name = item.get("path")
@@ -3936,46 +4119,22 @@ class GitHubClient:
                     normalized = _path(name)
                 except GitHubError:
                     continue
-                if posixpath.dirname(normalized) != path:
+                if not normalized or normalized!=name or posixpath.dirname(normalized)!=path or normalized in seen:
                     continue
                 directory = item["type"] == "dir"
                 if directory or is_markdown(normalized):
-                    output.append({"path": normalized, "directory": directory})
+                    seen.add(normalized); output.append({"path": normalized, "directory": directory})
             output.sort(key=lambda item: (not item["directory"], item["path"].casefold()))
             return output
-        payload, source = self._get(key, refresh, download)
-        if not isinstance(payload, list) or len(payload) > 1000:
-            raise GitHubError("Invalid cached GitHub directory listing.")
-        rows = []
-        for item in payload:
-            if not isinstance(item, dict) or not isinstance(item.get("path"), str) or type(item.get("directory")) is not bool:
-                raise GitHubError("Invalid cached GitHub directory entry.")
-            normalized = _path(item["path"])
-            if posixpath.dirname(normalized) != path or (not item["directory"] and not is_markdown(normalized)):
-                raise GitHubError("Invalid cached GitHub directory entry.")
-            rows.append(GitHubEntry(normalized, item["directory"]))
-        return tuple(rows), source
+        payload,source=self._get(key,refresh,download,lambda body:self._directory_entries(body,path))
+        return self._directory_entries(payload,path),source
 
-    def cached_directory(self, loc: GitHubLocation, path: str = "") -> tuple[GitHubEntry, ...] | None:
-        if not loc.ref:
-            return None
-        path = _path(path)
-        key = f"dir:{loc.owner.casefold()}/{loc.repo.casefold()}@{loc.ref}/{path}"
-        cached = self.cache.get(key)
-        if not cached or not isinstance(cached.get("body"), list):
-            return None
-        rows = []
-        for entry in cached["body"]:
-            if not isinstance(entry, dict) or not isinstance(entry.get("path"), str) or type(entry.get("directory")) is not bool:
-                return None
-            try:
-                normalized = _path(entry["path"])
-            except GitHubError:
-                return None
-            if posixpath.dirname(normalized) != path or (not entry["directory"] and not is_markdown(normalized)):
-                return None
-            rows.append(GitHubEntry(normalized, entry["directory"]))
-        return tuple(rows)
+    def cached_directory(self, loc: GitHubLocation, path: str = '') -> tuple[GitHubEntry,...] | None:
+        if not loc.ref: return None
+        path=_path(path); key=github_cache_key('directory',loc,path)
+        cached=self.cache.get(key)
+        try: return self._directory_entries(cached.get('body') if cached else None,path)
+        except GitHubError: return None
 
 
 def directory_markdown(loc: GitHubLocation, entries: tuple[GitHubEntry, ...]) -> str:
@@ -4125,7 +4284,7 @@ class ScriptRunner:
 
     async def _read_output(self) -> None:
         assert self.process is not None and self.process.stdout is not None
-        decoder=codecs.getincrementaldecoder('utf-8')('replace')
+        decoder=io.IncrementalNewlineDecoder(codecs.getincrementaldecoder('utf-8')('replace'),translate=True)
         while chunk:=await self.process.stdout.read(4096): self._append(decoder.decode(chunk))
         self._append(decoder.decode(b'',final=True))
 
@@ -4181,8 +4340,9 @@ class ScriptRunner:
             self.returncode=-1; self._finished.set(); self.on_change(); return
         self.running=True
         kwargs: dict[str,Any]={'stdout':asyncio.subprocess.PIPE,'stderr':asyncio.subprocess.STDOUT,
-                              'stdin':asyncio.subprocess.DEVNULL,'cwd':str(path.parent)}
-        command=[sys.executable,str(path),*args]
+                              'stdin':asyncio.subprocess.DEVNULL,'cwd':str(path.parent),
+                              'env':{**os.environ,'PYTHONIOENCODING':'utf-8'}}
+        command=[sys.executable,'-X','utf8',str(path),*args]
         spawn: asyncio.Task | None=None
         try:
             if os.name=='posix': kwargs['start_new_session']=True
@@ -4190,7 +4350,7 @@ class ScriptRunner:
                 self._job=_WindowsScriptJob()
                 kwargs['creationflags']=getattr(subprocess,'CREATE_NEW_PROCESS_GROUP',0)
                 kwargs['stdin']=asyncio.subprocess.PIPE
-                command=[sys.executable,'-c',_WINDOWS_SCRIPT_BOOTSTRAP,str(path),*args]
+                command=[sys.executable,'-X','utf8','-c',_WINDOWS_SCRIPT_BOOTSTRAP,str(path),*args]
             # Shield creation so task cancellation cannot lose the process handle.
             spawn=asyncio.create_task(asyncio.create_subprocess_exec(*command,**kwargs))
             self.process=await asyncio.shield(spawn)
@@ -4397,8 +4557,9 @@ class PreviewWorker:
     Parsing is independent of viewport policy. A bounded worker-local LRU and
     the controller's immutable parsed snapshot let resize/ASCII changes reflow
     without invoking the Markdown parser. Superseded layout work is cancelled.
-    The Markdown library itself is a full-document parser; it cannot be
-    interrupted inside its parse call, and no incremental-parse claim is made.
+    The Markdown library is a full-document parser. Observer rules allow
+    cooperative cancellation between blocks/inline tokens; opaque individual
+    rules and initial indexing still run to completion. Parsing is not incremental.
     """
     def __init__(self):
         import threading
@@ -4456,7 +4617,11 @@ class PreviewWorker:
                 # Short cooperative slices keep fast ASCII reflow from starving
                 # input/frame work, even though it finishes much sooner overall.
                 if time.monotonic()>=yield_at:
-                    time.sleep(.001); yield_at=time.monotonic()+.002
+                    # Parsing has explicit observer checkpoints in addition
+                    # to Python's normal scheduling. Yield less aggressively
+                    # than the glyph-heavy layout loop so these cancellation
+                    # points do not add a one-third sleep tax to tokenization.
+                    time.sleep(.001); yield_at=time.monotonic()+(.008 if parsing else .002)
                 return self.stopped or (source!=self.latest_source if parsing else serial!=self.serial)
             cancelled=lambda:checkpoint()
             parse_cancelled=lambda:checkpoint(True)
@@ -4694,7 +4859,8 @@ clipboard input. No automatic OSC52 clipboard export is performed.
 class Workspace:
     def __init__(self, config: Config | None = None, path: Path | None = None,
                  theme_id: str | None = None, safe_theme: bool = False,
-                 restore: bool = True, persist: bool = True):
+                 restore: bool = True, persist: bool = True,
+                 defer_recovery: bool = False):
         self.config=config or load_config()
         self.diagnostics=list(self.config.diagnostics)
         self.store=StateStore(self.config.path('application','state_directory')) if persist else None
@@ -4795,7 +4961,7 @@ class Workspace:
         self.last_click: tuple[float,int,int,str,int]=(0,-1,-1,'',0)
         self.hover_due: tuple[str,int,float] | None=None; self.hover_close_due: tuple[str,float] | None=None
         self.ribbon_active=False; self.ribbon_index=0; self.ribbon_regions: list[tuple[str,Rect]]=[]
-        self.tree_cache: list[tuple[Path,int,bool,bool]] | None=None
+        self.tree_cache: list[tuple[Path | PurePosixPath,int,bool,bool]] | None=None
         self.resize_commits=0; self.action_log: collections.deque[str]=collections.deque(maxlen=256)
         self.exit_requested=False; self.clean_exit=False
         self.terminal_focused=True; self.clock=0.; self.last_tick=time.monotonic()
@@ -4804,10 +4970,19 @@ class Workspace:
         self.screen_cursor=Point(x=0,y=0); self.show_cursor=False
         self._dirty_known=self.doc.dirty; self._last_recovery_time=0.; self._last_session_time=0.
         self._session_signature=''; self._recovery_signature=''
+        self._startup_recovery_pending=False
+        self._startup_recovery_active: Path | None=None
+        self._startup_recovery_cancel: Any=None
+        self._startup_recovery_fence: tuple[Any,...] | None=None
         self.script_runner: ScriptRunner | None=None; self.script_task: asyncio.Task | None=None
         self._register_commands()
         if restore and self.store and self.config.get('session','restore'):
-            self._offer_recovery(active)
+            if defer_recovery:
+                # Interactive startup paints the workspace before potentially
+                # scanning many retained archives. Headless callers keep the
+                # deterministic synchronous constructor contract.
+                self._startup_recovery_pending=True; self._startup_recovery_active=active
+            else: self._offer_recovery(active)
 
     def _restore_layout(self, saved: Mapping[str,Any]) -> None:
         values=saved.get('layout')
@@ -4905,8 +5080,14 @@ class Workspace:
                 ident=uuid.uuid4().hex
             path=record.get('path')
             try:
-                if path is None and isinstance(record.get('github'),str):
-                    g_H=parse_github_url(record['github'])
+                if path is None and ('github_location' in record and record['github_location'] is not None
+                                     or isinstance(record.get('github'),str)):
+                    location=record.get('github_location')
+                    if location is not None:
+                        if not isinstance(location,dict) or set(location)!={'owner','repo','ref','path','directory'}:
+                            raise GitHubError('Invalid saved GitHub location.')
+                        g_H=GitHubLocation(**location)
+                    else: g_H=parse_github_url(record['github'])
                     if g_H is None or not g_H.ref: continue
                     if g_H.directory:
                         listing=self.github.cached_directory(g_H,g_H.path)
@@ -4939,6 +5120,8 @@ class Workspace:
         return {'id':state.id,'path':str(state.doc.path) if state.doc.path else None,
                 'placeholder':state.placeholder and state.doc.generation==0 and state.doc.path is None,
                 'github':state.github.url if state.github else None,
+                'github_location':{key:getattr(state.github,key) for key in
+                                   ('owner','repo','ref','path','directory')} if state.github else None,
                 'cursor':state.doc.cursor,'anchor':state.doc.anchor,
                 'memories':{t.value:{'scroll':state.memories[t].scroll,
                                      'scroll_x':state.memories[t].scroll_x,
@@ -5065,34 +5248,99 @@ class Workspace:
         docs=record.get('documents')
         return docs if isinstance(docs,list) else []
 
-    def _offer_recovery(self, active: Path | None) -> None:
-        assert self.store is not None
+    @staticmethod
+    def _find_recovery(store: StateStore, root: Path, maximum: int, active: Path | None,
+                       cancelled: Callable[[],bool] | None = None
+                       ) -> tuple[tuple[str,dict[str,Any],bool] | None,list[str]]:
+        """Find a startup candidate using captured filesystem policy only."""
         before: tuple[int,str] | None = None
+        diagnostics: list[str]=[]; omitted=0
         while True:
-            page=self.store.recovery_inventory(before=before)
+            if cancelled is not None and cancelled(): raise CancelledWork()
+            page=store.recovery_inventory(before=before,cancelled=cancelled)
             for item in page['entries']:
-                try: record=self.store.recovery_metadata(item['name'],self.files.max_bytes)
+                if cancelled is not None and cancelled(): raise CancelledWork()
+                try: record=store.recovery_metadata(item['name'],maximum,cancelled=cancelled)
                 except (MDBMError,OSError,UnicodeError,ValueError) as exc:
-                    self.diagnostics.append('Recovery inventory: '+display_text(exc)); continue
-                if record.get('root')!=str(self.files.root): continue
-                docs=self._recovery_records(record)
+                    if len(diagnostics)<32: diagnostics.append('Recovery inventory: '+display_text(exc))
+                    else: omitted+=1
+                    continue
+                if record.get('root')!=str(root): continue
+                docs=Workspace._recovery_records(record)
                 if not docs or (active is not None and not any(doc.get('path')==str(active) for doc in docs)): continue
-                self._present_recovery(item['name'],record,active); return
-            if not page['entries']: return
+                mutable=store.can_modify_recovery(item['name'],record) and item['name']!=store.recovery_name
+                if omitted: diagnostics.append(f'Recovery inventory: {omitted} additional unreadable archives retained.')
+                return (item['name'],record,mutable),diagnostics
+            if not page['entries']:
+                if omitted: diagnostics.append(f'Recovery inventory: {omitted} additional unreadable archives retained.')
+                return None,diagnostics
             # Move beneath the last observed (mtime, name) pair instead of
             # advancing a live offset: concurrent cleanup of a newer archive
             # must not hide the next saved candidate.
             last=page['entries'][-1]
             before=(last['mtime_ns'],last['name'])
 
+    def _offer_recovery(self, active: Path | None) -> None:
+        assert self.store is not None
+        match,diagnostics=self._find_recovery(self.store,self.files.root,self.files.max_bytes,active)
+        self.diagnostics.extend(diagnostics)
+        if match:
+            name,record,mutable=match
+            self._present_recovery(name,record,active,mutable=mutable)
+
+    def _startup_recovery_context(self) -> tuple[Any,...]:
+        # No hashing, parsing or filesystem reads on the controller. Object
+        # identity and edit generations fence replacement/edits; modal tags,
+        # navigation and commands fence newer user intent while scanning.
+        return (self.store,self.files,self.active_document_id,self._open_serial,self.layout,
+                tuple((state.id,state.doc,state.doc.generation,state.doc.cursor,state.doc.anchor)
+                      for state in self.documents),
+                tuple(overlay.tag for overlay in self.overlays),tuple(self.action_log))
+
+    def _cancel_obsolete_startup_recovery(self) -> None:
+        if self._startup_recovery_cancel is None: return
+        if (self._closing or self._shutting_down or
+                self._startup_recovery_fence!=self._startup_recovery_context()):
+            self._startup_recovery_cancel.set()
+
+    def _start_startup_recovery(self) -> None:
+        if not self._startup_recovery_pending or self.store is None: return
+        self._startup_recovery_pending=False
+        if self._closing or self._shutting_down: return
+        import threading
+        cancelled=threading.Event()
+        self._startup_recovery_cancel=cancelled
+        fence=self._startup_recovery_context(); self._startup_recovery_fence=fence
+        store=self.store; root=self.files.root; maximum=self.files.max_bytes
+        active=self._startup_recovery_active
+        def work() -> tuple[tuple[str,dict[str,Any],bool] | None,list[str]]:
+            return self._find_recovery(store,root,maximum,active,cancelled.is_set)
+        def done(result: Any, error: Exception | None) -> None:
+            current=(not cancelled.is_set() and not self._closing and not self._shutting_down
+                     and fence==self._startup_recovery_context())
+            self._startup_recovery_cancel=None; self._startup_recovery_fence=None
+            if not current: return
+            if error:
+                self.diagnostics.append('Startup recovery discovery failed: '+display_text(error))
+                self.status('Recovery discovery unavailable · File → Recovery inventory can retry.',True)
+                return
+            match,diagnostics=result; self.diagnostics.extend(diagnostics)
+            if match:
+                name,record,mutable=match
+                self._present_recovery(name,record,active,mutable=mutable)
+        if not self.submit_io('startup-recovery',work,done):
+            cancelled.set(); self._startup_recovery_cancel=None; self._startup_recovery_fence=None
+            self.diagnostics.append('Startup recovery discovery deferred; use File → Recovery inventory.')
+
     def _present_recovery(self, name: str, record: Mapping[str,Any], active: Path | None = None,
-                          inventory: bool = False) -> None:
+                          inventory: bool = False, *, mutable: bool | None = None) -> None:
         assert self.store is not None
         docs=self._recovery_records(record)
         count=sum(active is None or item.get('path')==str(active) for item in docs)
         remaining_count=len(docs)-count
         same_root=record.get('root')==str(self.files.root)
-        mutable=self.store.can_modify_recovery(name,record) and name!=self.store.recovery_name
+        if mutable is None:
+            mutable=self.store.can_modify_recovery(name,record) and name!=self.store.recovery_name
         message=f'Recover unsaved text for {count} document(s)? Source files will not be overwritten.'
         if remaining_count: message+=f' {remaining_count} other document(s) remain saved for later.'
         if inventory:
@@ -5351,7 +5599,11 @@ class Workspace:
             by_path=self._state_by_path(doc.path) if doc.path is not None else None
             by_id=self._state_by_id(ident) if isinstance(ident,str) else None
             target=by_path
-            if target is None and by_id is not None:
+            if (target is None and by_id is not None and by_id.github is None
+                    and not by_id.doc.readonly):
+                # A GitHub tab also has no native path, but is not an untitled
+                # local buffer. Stale/colliding recovery IDs must not convert
+                # it into writable text still carrying a remote refresh target.
                 same_path=(by_id.doc.path is None and doc.path is None) or (
                     by_id.doc.path is not None and doc.path is not None and
                     self._path_key(by_id.doc.path)==self._path_key(doc.path))
@@ -5383,7 +5635,7 @@ class Workspace:
             if not is_new:
                 doc.generation=target.doc.generation+1
                 doc._hash_generation=doc.generation  # Prepared content did not change.
-            target.placeholder=False
+            target.placeholder=False; target.github=None
             target.doc=doc; target.parsed=None; target.preview=None; target.requested_parse=None
             target.selected_link=-1; target.view_links=[]
             self._restore_document_state_record(target,item)
@@ -5432,6 +5684,13 @@ class Workspace:
             if state is not None and state.doc.path is not None: targets.append(state.doc.path)
         return any(target==path or target.is_relative_to(path) or path.is_relative_to(target)
                    for target in targets)
+
+    def _open_in_progress(self, path: Path) -> bool:
+        """A queued read reserves both its file and enclosing directory moves."""
+        normalized=Path(self._path_key(path))
+        return any(target==normalized or target.is_relative_to(normalized)
+                   or normalized.is_relative_to(target)
+                   for target in (Path(key) for key in self._pending_opens))
 
     def invalidate(self) -> None:
         if self.app is not None: self.app.invalidate()
@@ -5828,6 +6087,15 @@ class Workspace:
         if activate: self._bind_document_state(state)
         return state
 
+    def _require_new_document_slot(self) -> None:
+        # Pending opens own their future slots. Refreshing an already open
+        # remote tab replaces its model and does not consume another slot.
+        remote_keys={state.github.key for state in self.documents if state.github is not None}
+        remote_pending=sum(key[0]=='document' and key[1:] not in remote_keys
+                           for key in self._pending_github)
+        if len(self.documents)+len(self._pending_opens)+remote_pending>=MAX_OPEN_DOCUMENTS:
+            raise MDBMError(f'At most {MAX_OPEN_DOCUMENTS} documents may be open at once.')
+
 
     def open_target(self, value: str | Path) -> None:
         """Open local paths or explicitly recognized public GitHub Markdown URLs."""
@@ -5874,9 +6142,7 @@ class Workspace:
         key=('document',)+loc.key
         if key in self._pending_github:
             self.status('This GitHub document is already opening.'); return
-        if existing is None and (len(self.documents)+len(self._pending_opens)+
-                sum(item[0]=='document' for item in self._pending_github)>=MAX_OPEN_DOCUMENTS):
-            raise MDBMError(f'At most {MAX_OPEN_DOCUMENTS} documents may be open at once.')
+        if existing is None: self._require_new_document_slot()
         self._open_serial+=1; serial=self._open_serial
         context=self._github_context(); files=self.files
         target=(existing.id,existing.doc) if existing is not None else None
@@ -5939,20 +6205,21 @@ class Workspace:
         self.status('Opening read-only GitHub Markdown…')
         if not self._submit_github(key,fetch,complete): self._pending_github.discard(key)
 
-    def _tree_key(self, path: Path, github: GitHubLocation | None = None) -> str:
-        relative=str(path.relative_to(self.files.root)).replace('\\','/')
+    def _tree_key(self, path: Path | PurePosixPath, github: GitHubLocation | None = None) -> str:
         loc=github if github is not None else self._active_state().github
-        if loc is None: return relative
-        return 'github:'+loc.owner.casefold()+'/'+loc.repo.casefold()+'@'+loc.ref+':'+relative
+        if loc is None: return path.relative_to(self.files.root).as_posix()
+        relative=path.relative_to(PurePosixPath('/')).as_posix()
+        return 'github:'+github_cache_key('tree',loc,'' if relative=='.' else relative)
 
     def _load_github_directory(self, loc: GitHubLocation, relative: str,
                                *, expand: bool = False, refresh: bool = False) -> None:
         key=('directory',loc.owner.casefold(),loc.repo.casefold(),loc.ref,relative)
         if key in self._pending_github: return
-        tree_key=self._tree_key(self.files.root/relative,loc); files=self.files
+        tree_key=self._tree_key(PurePosixPath('/')/relative,loc); files=self.files
         self._pending_github.add(key)
-        def read() -> None:
-            self.github.directory(loc,relative,refresh)
+        def read() -> str:
+            _,source=self.github.directory(loc,relative,refresh)
+            return source
         def complete(value: Any, error: Exception | None) -> None:
             self._pending_github.discard(key)
             if self.files is not files or self._closing or self._shutting_down: return
@@ -5962,8 +6229,8 @@ class Workspace:
             if expand: self.memories[Tile.FILESYSTEM].expanded.add(tree_key)
             self.tree_cache=None
             self.invalidate()
-            self.status('GitHub directory '+(relative or '/')+' refreshed' if refresh
-                        else 'GitHub directory '+(relative or '/')+' opened')
+            self.status('GitHub directory '+(relative or '/')+
+                        (' refreshed' if refresh else ' opened')+' · '+str(value))
         self.status('Loading GitHub directory…')
         if not self._submit_github(key,read,complete): self._pending_github.discard(key)
 
@@ -5986,8 +6253,7 @@ class Workspace:
         if key in self._pending_opens:
             self.status('This document is already opening.'); return
         if self._save_in_progress(target): raise MDBMError('That destination is still being saved.')
-        if len(self.documents)+len(self._pending_opens)>=MAX_OPEN_DOCUMENTS:
-            raise MDBMError(f'At most {MAX_OPEN_DOCUMENTS} documents may be open at once.')
+        self._require_new_document_slot()
         self._open_serial+=1; serial=self._open_serial
         files=self.files; self._pending_opens.add(key)
         context=(self.doc,self.doc.generation,self.doc.cursor,self.doc.anchor,self.layout.focus,
@@ -6026,16 +6292,73 @@ class Workspace:
     def guard_dirty(self, action: Callable[[],None]) -> None:
         self.guard_document_dirty(self._active_state(),action)
 
+    def _guard_document_set(self, select: Callable[[],Sequence[OpenDocumentState]],
+                            action: Callable[[],None], *, quitting: bool = False) -> None:
+        """Revalidate a guarded document scope after every asynchronous save.
+
+        Discard authorizes exactly the model/revision shown in that prompt.
+        A later edit needs another choice; a successful save never authorizes
+        discarding another document that became dirty while the worker ran.
+        """
+        files=self.files
+        discarded: dict[str,tuple[DocumentModel,int]]={}
+        def advance() -> None:
+            if self.files is not files or self._closing or self._shutting_down: return
+            states=list(select())
+            if any(state.id in self._pending_saves for state in states):
+                self.status('A save is still in progress; retry this action when it finishes.',True)
+                return
+            pending=[state for state in states if state.doc.dirty and
+                     discarded.get(state.id)!=(state.doc,state.doc.generation)]
+            if not pending:
+                action(); return
+            state=pending[0]; doc=state.doc; generation=doc.generation
+            self.activate_document(state.id)
+            label=doc.path.name if doc.path else 'untitled document'
+            def save() -> None:
+                current=self._state_by_id(state.id)
+                if current is not state or current.doc is not doc or doc.generation!=generation:
+                    advance(); return
+                self.activate_document(state.id)
+                self.save(after=advance)
+            def discard() -> None:
+                current=self._state_by_id(state.id)
+                if current is state and current.doc is doc and doc.generation==generation:
+                    discarded[state.id]=(doc,generation)
+                advance()
+            self.confirm('Unsaved changes','Save changes to '+display_text(label)+
+                         (' before quitting?' if quitting else ' before continuing?'),
+                         [('Save',save),('Discard',discard),('Cancel',None)],default=2)
+        advance()
+
     def guard_documents(self, document_ids: Sequence[str], action: Callable[[],None]) -> None:
-        pending=[ident for ident in document_ids if self._state_by_id(ident) is not None]
-        if not pending: action(); return
-        state=self._state_by_id(pending[0])
-        assert state is not None
-        self.guard_document_dirty(state,lambda:self.guard_documents(pending[1:],action))
+        # Scoped actions such as Trash must not ask about unrelated buffers.
+        selected=set(document_ids)
+        self._guard_document_set(lambda:[state for state in self.documents if state.id in selected],action)
+
+    def guard_workspace_documents(self, action: Callable[[],None], *, quitting: bool = False) -> None:
+        # Quit/root changes remove the entire workspace, including documents
+        # created or first edited while a prior guarded save was in flight.
+        self._guard_document_set(lambda:list(self.documents),action,quitting=quitting)
 
     def new_document(self) -> None:
+        self._require_new_document_slot()
         self._append_document(DocumentModel()); self.set_layout('focus',Tile.EDIT)
         self.status('New unsaved document')
+
+    def copy_github_to_local(self) -> None:
+        source=self._active_state()
+        if source.github is None: raise MDBMError('Open a GitHub document before creating a local copy.')
+        self._require_new_document_slot()
+        doc=DocumentModel(source.doc.text)
+        doc.cursor=source.doc.cursor; doc.anchor=source.doc.anchor
+        # No disk version exists, including for an empty remote document.
+        # Keep a valid digest-shaped baseline so recovery preserves that fact.
+        doc._baseline='0'*64
+        self._append_document(doc)
+        self.set_layout('focus',Tile.EDIT)
+        if self.store: self.persist_recovery()
+        self.status('Editable local copy · choose Save As to select its destination.')
 
     def _drop_document_states(self, document_ids: Sequence[str]) -> None:
         ids=set(document_ids)
@@ -6072,7 +6395,7 @@ class Workspace:
             self._bind_document_state(state)
             self.set_layout('focus',Tile.FILESYSTEM); self.status('Workspace root changed.')
             if self.store: self.persist_recovery()
-        self.guard_documents([state.id for state in self.documents if state.doc.dirty],perform)
+        self.guard_workspace_documents(perform)
 
     def save(self, as_new: bool = False, after: Callable[[],None] | None = None) -> None:
         state=self._active_state(); document_id=state.id; doc=state.doc
@@ -6170,23 +6493,11 @@ class Workspace:
         if self._save_in_progress():
             self.status('A save is still in progress; please quit again when it finishes.'); return
         while self.overlays: self.close_overlay()
-        if self.script_runner and self.script_runner.running:
+        if self._script_active():
             self.confirm('Script still running','Cancel the running script before exiting?',
                          [('Cancel script',lambda:self.cancel_script_then_quit()),('Stay',None)],default=1)
             return
-        dirty=[state.id for state in self.documents if state.doc.dirty]
-        self._guard_quit_documents(dirty)
-
-    def _guard_quit_documents(self, document_ids: Sequence[str]) -> None:
-        pending=[ident for ident in document_ids if (self._state_by_id(ident) and self._state_by_id(ident).doc.dirty)]
-        if not pending: self._exit(); return
-        state=self._state_by_id(pending[0]); assert state is not None
-        self.activate_document(state.id)
-        label=state.doc.path.name if state.doc.path else 'untitled document'
-        rest=pending[1:]
-        self.confirm('Unsaved changes','Save changes to '+display_text(label)+' before quitting?',
-                     [('Save',lambda:self.save(after=lambda:self._guard_quit_documents(rest))),
-                      ('Discard',lambda:self._guard_quit_documents(rest)),('Cancel',None)],default=2)
+        self.guard_workspace_documents(self._exit,quitting=True)
 
     def _exit(self) -> None:
         if self._closing: return
@@ -6207,9 +6518,21 @@ class Workspace:
         if not self.submit_io('shutdown',work,done): self._closing=False
 
     def cancel_script_then_quit(self) -> None:
+        runner=self.script_runner; task=self.script_task
+        if runner is None:
+            self.request_quit(); return
+        # A queued run has not set running yet. Publish cancellation now,
+        # before either coroutine gets another event-loop turn.
+        runner.cancelled=True
         async def finish() -> None:
-            if self.script_runner: await self.script_runner.cancel()
-            self.request_quit()
+            await runner.cancel()
+            if task is not None:
+                try: await asyncio.shield(task)
+                except asyncio.CancelledError:
+                    if not task.done(): raise
+            # A later invocation belongs to newer user intent, not this quit.
+            if self.script_runner is runner and self.script_task is task:
+                self.request_quit()
         self.create_task(finish())
 
     def create_task(self, coro: Any) -> asyncio.Task | None:
@@ -6219,7 +6542,7 @@ class Workspace:
         except RuntimeError:
             coro.close(); self.status('This command requires the interactive event loop.',True); return None
 
-    def tree_rows(self) -> list[tuple[Path,int,bool,bool]]:
+    def tree_rows(self) -> list[tuple[Path | PurePosixPath,int,bool,bool]]:
         if self.tree_cache is not None: return self.tree_cache
         rows=[]; expanded=self.memories[Tile.FILESYSTEM].expanded
         loc=self._active_state().github
@@ -6229,7 +6552,7 @@ class Workspace:
                 entries=self.github.cached_directory(loc,directory)
                 if entries is None: return
                 for entry in entries:
-                    path=self.files.root.joinpath(*entry.path.split('/'))
+                    path=PurePosixPath('/')/entry.path
                     rows.append((path,depth,entry.directory,False))
                     if len(rows)>=20000: return
                     if entry.directory and self._tree_key(path,loc) in expanded:
@@ -6249,7 +6572,7 @@ class Workspace:
         visit(self.files.root,0); self.tree_cache=rows
         return rows
 
-    def selected_path(self) -> Path | None:
+    def selected_path(self) -> Path | PurePosixPath | None:
         rows=self.tree_rows(); memory=self.memories[Tile.FILESYSTEM]
         if not rows: return None
         memory.row=max(0,min(len(rows)-1,memory.row)); return rows[memory.row][0]
@@ -6265,7 +6588,7 @@ class Workspace:
         if isdir:
             key=self._tree_key(p)
             if loc is not None and key not in memory.expanded:
-                relative=p.relative_to(self.files.root).as_posix()
+                relative=p.relative_to(PurePosixPath('/')).as_posix()
                 if self.github.cached_directory(loc,relative) is None:
                     self._load_github_directory(loc,relative,expand=True); return
             if key in memory.expanded: memory.expanded.remove(key)
@@ -6273,7 +6596,7 @@ class Workspace:
             self.tree_cache=None
         elif not toggle_only:
             if loc is not None:
-                relative=p.relative_to(self.files.root).as_posix()
+                relative=p.relative_to(PurePosixPath('/')).as_posix()
                 self.open_github_location(replace(loc,path=relative,directory=False,fragment=''))
             else: self.open_path(p)
 
@@ -6427,6 +6750,7 @@ class Workspace:
         r.add('file.save','Save',lambda p:self.save(),['c-s'],'File')
         r.add('file.save_all','Save all changed documents',lambda p:self.save_all(),[],'File')
         r.add('file.save_as','Save As…',lambda p:self.save(True),['f4'],'File')
+        r.add('file.local_copy','Create editable local copy',lambda p:self.copy_github_to_local(),[],'File')
         # Compatibility alias retained for existing configs; MDBM-002 exposes
         # document.* as the stable navigation command namespace.
         r.add('file.close','Close document',lambda p:self.close_document(),[],'File','Ctrl+P → Close document',False)
@@ -6673,7 +6997,7 @@ class Workspace:
                 selected=rows[min(len(rows)-1,self.memories[Tile.FILESYSTEM].row)]
                 if selected[2]:
                     self._load_github_directory(state.github,
-                        selected[0].relative_to(self.files.root).as_posix(),refresh=True)
+                        selected[0].relative_to(PurePosixPath('/')).as_posix(),refresh=True)
 
     def refresh_github(self) -> None:
         state=self._active_state()
@@ -6698,14 +7022,24 @@ class Workspace:
         self._require_local_tree()
         src=self.selected_path()
         if src is None: self.status('No filesystem item selected.'); return
-        initial=str(src.relative_to(self.files.root))
+        files=self.files
+        initial=str(src.relative_to(files.root))
         def perform(value: str) -> None:
-            destination=self.files.resolve(value)
-            if self._save_in_progress(src) or self._save_in_progress(destination):
-                raise MDBMError('Finish pending saves before moving this item.')
+            if self.files is not files: raise MDBMError('The workspace changed; start this move again.')
+            self._require_local_tree()
+            destination=files.resolve(value)
+            if (self._save_in_progress(src) or self._save_in_progress(destination)
+                    or self._open_in_progress(src) or self._open_in_progress(destination)):
+                raise MDBMError('Finish pending file operations before moving this item.')
             affected=[state for state in self.documents if state.doc.path is not None and
                       (state.doc.path==src or state.doc.path.is_relative_to(src))]
-            before={state.id:self.files.fingerprint(state.doc.path) for state in affected}
+            affected_ids={state.id for state in affected}
+            for state in self.documents:
+                if state.id in affected_ids or state.doc.path is None: continue
+                path=state.doc.path
+                if path==destination or path.is_relative_to(destination) or destination.is_relative_to(path):
+                    raise MDBMError('That destination belongs to another open document.')
+            before={state.id:files.fingerprint(state.doc.path) for state in affected}
             baselines={state.id:state.doc.fingerprint for state in affected}
             dst=self.files.move(src,value)
             for state in affected:
@@ -6721,17 +7055,20 @@ class Workspace:
         self._require_local_tree()
         path=self.selected_path()
         if path is None: self.status('No filesystem item selected.'); return
-        affected=[state.id for state in self.documents if state.doc.path is not None and
-                  (state.doc.path==path or state.doc.path.is_relative_to(path))]
+        files=self.files
+        def affected() -> list[OpenDocumentState]:
+            return [state for state in self.documents if state.doc.path is not None and
+                    (state.doc.path==path or state.doc.path.is_relative_to(path))]
         def actual() -> None:
-            if self._save_in_progress(path):
-                raise MDBMError('Finish pending saves before moving this item to trash.')
-            self.files.trash(path)
-            self._drop_document_states(affected)
+            if self.files is not files: raise MDBMError('The workspace changed; start this trash operation again.')
+            self._require_local_tree()
+            if self._save_in_progress(path) or self._open_in_progress(path):
+                raise MDBMError('Finish pending file operations before moving this item to trash.')
+            files.trash(path)
+            self._drop_document_states([state.id for state in affected()])
             self.refresh_tree(); self.status('Moved to system trash.')
         def confirmed() -> None:
-            self.guard_documents([ident for ident in affected
-                                  if self._state_by_id(ident) and self._state_by_id(ident).doc.dirty],actual)
+            self._guard_document_set(affected,actual)
         self.confirm('Move to trash?',display_text(path)+'\nNo permanent-delete fallback is used.',
                      [('Trash',confirmed),('Cancel',None)],default=1)
 
@@ -6917,7 +7254,9 @@ class Workspace:
             suffix='  '+command.keys[0] if command.keys else ''
             return MenuItem(label or command.label+suffix,cid)
         if name=='File':
-            return [item(cid) for cid in ('file.new','file.open','file.open_github','file.arm_drop','file.save','file.save_all','file.save_as','document.close','file.mkdir','file.rename','file.trash','file.root','recovery.inventory','file.quit')]
+            return [replace(item(cid),enabled=self._active_state().github is not None)
+                    if cid=='file.local_copy' else item(cid)
+                    for cid in ('file.new','file.open','file.open_github','file.local_copy','file.arm_drop','file.save','file.save_all','file.save_as','document.close','file.mkdir','file.rename','file.trash','file.root','recovery.inventory','file.quit')]
         if name=='Edit':
             return [item(cid) for cid in ('edit.undo','edit.redo','edit.copy','edit.cut','edit.paste','edit.select_all','edit.find','edit.replace','edit.insert_tab','edit.profile')]
         if name=='Tile':
@@ -6937,7 +7276,7 @@ class Workspace:
                 if d not in self.diagnostics: self.diagnostics.append(d)
             items=[MenuItem(p.name,'script.run',str(p)) for p in paths]
             if not items: items=[MenuItem('No allowlisted sibling scripts',enabled=False)]
-            if self.script_runner and self.script_runner.running: items.append(item('script.cancel'))
+            if self._script_active(): items.append(item('script.cancel'))
             return items
         return [item(cid) for cid in ('help.shortcuts','help.diagnostics','help.about','command.palette')]
 
@@ -7039,7 +7378,7 @@ class Workspace:
             value=overlay.editor.text if overlay.editor else ''
             callback=overlay.accept; self.close_overlay(False)
             if callback: callback(value)
-        elif overlay.kind=='script' and overlay.runner and overlay.runner.running: self.cancel_script()
+        elif overlay.kind=='script' and self._script_active(overlay.runner): self.cancel_script()
         else: self.close_overlay()
 
     def overlay_action(self, payload: Mapping[str,Any]) -> None:
@@ -7065,7 +7404,7 @@ class Workspace:
             self.cancel_capture(); return
         if self.overlays:
             overlay=self.overlays[-1]
-            if overlay.kind=='script' and overlay.runner and overlay.runner.running:
+            if overlay.kind=='script' and self._script_active(overlay.runner):
                 self.cancel_script(); return
             self.close_overlay(); return
         if self.ribbon_active: self.ribbon_active=False; return
@@ -7083,17 +7422,30 @@ class Workspace:
                          [('Run',lambda:self.start_script(path,args)),('Cancel',None)],default=1)
         self.request_text('Script arguments (JSON array)','[]',arguments,'Example: ["--count", "4", "text with spaces"]')
 
+    def _script_active(self, runner: ScriptRunner | None = None) -> bool:
+        if runner is not None and runner is not self.script_runner:
+            return runner.running
+        return bool(self.script_runner and (self.script_runner.running or
+                    (self.script_task is not None and not self.script_task.done())))
+
     def start_script(self, path: Path, args: list[str]) -> None:
-        if self.script_runner and self.script_runner.running: raise MDBMError('A script is already running.')
+        if self._closing or self._shutting_down: raise MDBMError('The workspace is closing.')
+        if self._script_active(): raise MDBMError('A script is already running or queued.')
         authorized,_=allowed_scripts(self.config)
-        self.script_runner=ScriptRunner(self.config.get('scripts','max_output_kib')*1024)
-        self.script_runner.on_change=self.invalidate
-        self.push_overlay(Overlay('script','Script: '+path.name,runner=self.script_runner))
-        self.script_task=self.create_task(self.script_runner.run(path,args,authorized))
+        if path not in authorized: raise MDBMError('Script is no longer allowlisted.')
+        runner=ScriptRunner(self.config.get('scripts','max_output_kib')*1024)
+        runner.on_change=self.invalidate
+        self.script_runner=runner
+        self.script_task=self.create_task(runner.run(path,args,authorized))
+        if self.script_task is None:
+            self.script_runner=None; return
+        self.push_overlay(Overlay('script','Script: '+path.name,runner=runner))
 
     def cancel_script(self) -> None:
-        if self.script_runner and (self.script_runner.running or self.script_task):
-            self.create_task(self.script_runner.cancel()); self.status('Script cancellation requested.')
+        runner=self.script_runner
+        if runner is not None and self._script_active():
+            runner.cancelled=True
+            self.create_task(runner.cancel()); self.status('Script cancellation requested.')
         else: self.status('No running script.')
 
     # -------------------------------------------------------------------------
@@ -7412,7 +7764,7 @@ class Workspace:
     def open_pasted_paths(self, payload: str) -> bool:
         """Route recognized path/URL paste through guarded open, never a shell."""
         candidate=payload.strip()
-        if '\n' not in candidate and ('github.com/' in candidate):
+        if '\n' not in candidate and any(host in candidate for host in ('github.com/','raw.githubusercontent.com/')):
             try:
                 loc=parse_github_url(candidate)
                 if loc is not None:
@@ -7784,7 +8136,6 @@ class Workspace:
             selected=i==memory.row
             ink=HOST_SELECTED if selected else styles['tree']
             if selected: canvas.fill(Rect(rect.x,y,rect.w,1),ink,plane=100)
-            relative=str(path.relative_to(self.files.root)) if path!=self.files.root else '.'
             expanded=self._tree_key(path) in memory.expanded
             marker=('v' if expanded else '>') if isdir else '! ' if unsafe else ' '
             label='  '*min(depth,20)+marker+' '+path.name+('/' if isdir else '')
@@ -7909,7 +8260,7 @@ class Workspace:
             message=overlay.runner.output if overlay.runner else overlay.message
             if overlay.runner:
                 runner=overlay.runner
-                result='Running' if runner.running else ('Cancelled' if runner.cancelled else 'Exit code: '+str(runner.returncode))
+                result='Running' if self._script_active(runner) else ('Cancelled' if runner.cancelled else 'Exit code: '+str(runner.returncode))
                 message+='\n\n['+result+(' · output truncated' if runner.truncated else '')+']'
             lines=[]
             for raw in str(message).split('\n'):
@@ -7919,8 +8270,8 @@ class Workspace:
             overlay.scroll=max(0,min(overlay.scroll,max(0,len(lines)-rh)))
             for offset,line in enumerate(lines[overlay.scroll:overlay.scroll+rh]):
                 canvas.text(inner.x,inner.y+offset,line,HOST_DIALOG,plane,inner,self.config.ascii)
-            label='[ Cancel process: Ctrl+C ]' if overlay.runner and overlay.runner.running else '[ Close: Escape ]'
-            command='script.cancel' if overlay.runner and overlay.runner.running else 'overlay.cancel'
+            label='[ Cancel process: Ctrl+C ]' if self._script_active(overlay.runner) else '[ Close: Escape ]'
+            command='script.cancel' if self._script_active(overlay.runner) else 'overlay.cancel'
             if inner.h: self.paint_button(canvas,label,Rect(inner.x,inner.bottom-1,min(len(label),inner.w),1),command,plane)
 
     def paint_button(self, canvas: Canvas, text: str, rect: Rect, command: str, plane: int) -> None:
@@ -7971,6 +8322,7 @@ class Workspace:
     # 12. Bounded asynchronous work and portable prompt_toolkit terminal adapter
     # =========================================================================
     def tick_once(self, now: float | None = None) -> None:
+        self._cancel_obsolete_startup_recovery()
         self._poll_io()
         if self.github_worker: self._poll_io(self.github_worker)
         now=time.monotonic() if now is None else now
@@ -8026,7 +8378,8 @@ class Workspace:
             self.tick_once()
             await asyncio.sleep(1/max(1,min(30,self.theme.fps,self.config.get('session','fps'))))
 
-    def run(self, input_: Any = None, output: Any = None) -> None:
+    def run(self, input_: Any = None, output: Any = None,
+            initial_github: GitHubLocation | None = None) -> None:
         control=WorkspaceControl(self)
         window=Window(content=control,wrap_lines=False,always_hide_cursor=False,
                       dont_extend_width=False,dont_extend_height=False)
@@ -8041,12 +8394,15 @@ class Workspace:
         self.io_worker=SerialIOWorker()
         self.github_worker=GitHubIOWorker()
         def ready() -> None:
-            self.last_tick=time.monotonic(); self.create_task(self.ticker())
+            self.last_tick=time.monotonic()
+            self._start_startup_recovery(); self.create_task(self.ticker())
+            if initial_github is not None: self.open_github_location(initial_github)
         try:
             with terminal_focus_protocol(self.app,self.config.get('capabilities','terminal_focus')):
                 self.app.run(pre_run=ready,set_exception_handler=False)
         finally:
             self._shutting_down=True
+            self._cancel_obsolete_startup_recovery()
             self.github.close()
             if self.github_worker:
                 self.github_worker.close(); self.github_worker=None
@@ -8135,9 +8491,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument('--validate-theme',type=Path,metavar='PATH',help='Validate a theme without launching')
     parser.add_argument('--no-restore',action='store_true',help='Do not restore session or recovery snapshots')
     parser.add_argument('--diagnostics',action='store_true',help='Print capabilities, versions and validation diagnostics')
-    parser.add_argument('--snapshot',metavar='WIDTHxHEIGHT',help='Deterministic plain-text render; does not write session state')
+    parser.add_argument('--snapshot',metavar='WIDTHxHEIGHT',help='Deterministic UTF-8 plain-text render; does not write session state')
     parser.add_argument('--version',action='version',version='MDBM '+VERSION)
     args=parser.parse_args(argv)
+    workspace: Workspace | None=None
     try:
         config=load_config(args.config)
         if args.validate_theme:
@@ -8150,10 +8507,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         headless=bool(args.diagnostics or args.snapshot)
         target=args.path
-        remote=target if target and (target.startswith('https://') or target.startswith('http://')) else None
+        remote=None
+        if target and '://' in target:
+            remote=parse_github_url(target)
+            if remote is None: raise PathError('Only public HTTPS GitHub Markdown URLs open inside MDBM.')
         local=Path(target) if target and remote is None else None
-        workspace=Workspace(config,local,args.theme,args.safe_theme,not args.no_restore,persist=not headless)
-        if remote is not None: workspace.open_target(remote)
+        workspace=Workspace(config,local,args.theme,args.safe_theme,not args.no_restore,
+                            persist=not headless,defer_recovery=not headless)
+        if remote is not None and headless: workspace.open_github_location(remote)
         if args.diagnostics:
             print(workspace.diagnostics_text()); return 0
         if args.snapshot:
@@ -8163,17 +8524,31 @@ def main(argv: Sequence[str] | None = None) -> int:
             if not 8<=width<=400 or not 4<=height<=120: raise MDBMError('Snapshot bounds: 8..400 columns, 4..120 rows')
             workspace.clock=0; workspace.session_seed=17
             workspace.frame(width,height); workspace.parse_sync(workspace.preview_width)
-            print(workspace.frame(width,height).plain()); return 0
+            snapshot=workspace.frame(width,height).plain()+'\n'
+            # A redirected Windows stream can use a legacy code page even
+            # though the canvas contains Unicode. Snapshots are UTF-8 exports;
+            # do not discard cells or fail merely because stdout is piped.
+            # Interactive terminal I/O remains owned by prompt_toolkit.
+            binary=getattr(sys.stdout,'buffer',None)
+            if binary is not None:
+                sys.stdout.flush(); binary.write(snapshot.encode('utf-8')); binary.flush()
+            else:
+                sys.stdout.write(snapshot)  # Embedded callers / StringIO.
+            return 0
         if not sys.stdin.isatty() or not sys.stdout.isatty():
             if workspace.store: workspace.store.close()
             raise MDBMError('Interactive mode requires a terminal. Use --snapshot or --diagnostics for headless output.')
-        workspace.run(); return 0
+        workspace.run(initial_github=remote); return 0
     except KeyboardInterrupt:
         print('MDBM interrupted. Unsaved content was retained in recovery where writable.',file=sys.stderr)
         return 130
     except (MDBMError,OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError) as exc:
         print('MDBM: '+display_text(str(exc),not sys.stderr.isatty()),file=sys.stderr)
         return 2
+    finally:
+        if workspace is not None:
+            workspace.github.close()
+            if workspace.store: workspace.store.close()
 
 
 if __name__=='__main__':

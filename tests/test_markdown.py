@@ -103,3 +103,91 @@ def test_heading_title_and_anchor_exclude_list_and_quote_decoration():
     assert set(layout.anchors)=={'nested','nested-1','nested-2'}
     assert ''.join(s.text for s in layout.rows[layout.anchors['nested']].spans).startswith('│ ')
     assert ''.join(s.text for s in layout.rows[layout.anchors['nested-1']].spans).startswith('1. ')
+
+
+@pytest.mark.parametrize('text,width,limit,expected', [
+    ('abc',1,3,['a','b','c']),
+    ('界界界',2,3,['界','界','界']),
+    ('first\n\nsecond',40,3,['first','','second']),
+    ('first\n\n# Second',40,3,['first','','Second']),
+])
+def test_exactly_full_preview_retains_its_last_content_row(monkeypatch,text,width,limit,expected):
+    monkeypatch.setattr(m,'MAX_PREVIEW_ROWS',limit)
+    layout=m.make_preview_layout(m.MarkdownEngine().parse(text),width)
+    assert [''.join(s.text for s in row.spans) for row in layout.rows]==expected
+    if '# Second' in text: assert layout.anchors['second']==2
+
+
+def test_exactly_full_table_preview_is_not_reported_as_truncated(monkeypatch):
+    parsed=m.MarkdownEngine().parse('| A | B |\n| - | - |\n| c | d |')
+    complete=m.make_preview_layout(parsed,30)
+    assert len(complete.rows)==3
+    monkeypatch.setattr(m,'MAX_PREVIEW_ROWS',3)
+    assert m.make_preview_layout(parsed,30)==complete
+
+
+@pytest.mark.parametrize('limit', [0,1,2,3,4,5])
+def test_truncated_preview_maps_only_published_content(monkeypatch,limit):
+    monkeypatch.setattr(m,'MAX_PREVIEW_ROWS',limit)
+    parsed=m.MarkdownEngine().parse('# First\n\n# Second\n\n# Third\n\nlast')
+    layout=m.make_preview_layout(parsed,40)
+    assert len(layout.rows)==limit
+    if limit:
+        assert ''.join(span.text for span in layout.rows[-1].spans)=='Preview limit; source retained.'
+        assert not layout.rows[-1].anchor
+    assert all(0<=row<max(0,len(layout.rows)-1) for row in layout.anchors.values())
+    assert all(0<=row<len(layout.rows) for row in layout.source_rows)
+    for anchor,row in layout.anchors.items():
+        assert layout.rows[row].anchor==anchor
+
+
+@pytest.mark.parametrize('text', [
+    '# Heading\n\n'*1000,
+    'A continuous paragraph\n'*1000,
+    '| A | B |\n| - | - |\n'+'| a | b |\n'*1000,
+    '- item\n  - nested\n'*1000,
+])
+def test_obsolete_parse_can_stop_before_block_parsing_finishes(monkeypatch,text):
+    parser=m.MarkdownEngine.parser()
+    completed=[]
+    parser.core.ruler.after('block','test-block-finished',lambda state:completed.append('block'))
+    monkeypatch.setattr(m.MarkdownEngine,'parser',staticmethod(lambda:parser))
+    calls=0
+
+    def cancelled():
+        nonlocal calls
+        calls+=1
+        return calls>=3
+
+    with pytest.raises(m.CancelledWork):
+        m.MarkdownEngine().parse(text,cancelled=cancelled)
+    assert calls==3 and not completed
+
+
+def test_obsolete_parse_can_stop_inside_inline_parsing(monkeypatch):
+    parser=m.MarkdownEngine.parser()
+    completed=[]
+    parser.core.ruler.after('block','test-block-finished',lambda state:completed.append('block'))
+    parser.core.ruler.after('inline','test-inline-finished',lambda state:completed.append('inline'))
+    monkeypatch.setattr(m.MarkdownEngine,'parser',staticmethod(lambda:parser))
+    calls=0
+
+    def cancelled():
+        nonlocal calls
+        calls+=1
+        return calls>=3
+
+    with pytest.raises(m.CancelledWork):
+        m.MarkdownEngine().parse('*emphasis* and `code` '*1000,cancelled=cancelled)
+    assert calls==3 and completed==['block']
+
+
+@pytest.mark.parametrize('text', [TEXT,
+    '> A paragraph\n> continued\n>\n> - nested list\n>   - another\n\n[reference][id]\n\n[id]: https://example.org',
+    '## Heading\n\n---\n\n1. a\n   continuation\n\n       code\n\n<div>literal HTML</div>',
+    '~~~text\nA large code block\n'+'code\n'*1000+'~~~',
+])
+def test_cooperative_checkpoints_do_not_change_markdown_semantics(text):
+    normal=m.MarkdownEngine().parse(text,17)
+    cancellable=m.MarkdownEngine().parse(text,17,lambda:False)
+    assert cancellable==normal

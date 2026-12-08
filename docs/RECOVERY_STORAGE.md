@@ -46,7 +46,10 @@ The writer serializes manifests using strict JSON. Non-finite numbers
 (`NaN`, `Infinity`, `-Infinity`), unsupported objects and excessive nesting in
 allowed metadata fields are rejected before touching durable content. This
 applies to ordinary publication and guarded partial replacements alike, so
-invalid metadata cannot replace a recoverable unsaved snapshot.
+invalid metadata cannot replace a recoverable unsaved snapshot. Format admission
+is enforced by the shared publisher, including direct `write_recovery` and
+partial-discard replacement: an unknown/missing envelope schema cannot be
+silently converted merely because it supplies a familiar `source_schema` hint.
 
 The writer and reader enforce the same limits: at most 32 documents, each
 within the configured `application.max_file_mib` UTF-8 byte budget, and a
@@ -69,8 +72,12 @@ envelope large enough for all 32 documents and JSON escaping. Inventory
 inspection skips their text strings instead of allocating every buffer.
 Restoration checks each document's decoded UTF-8 size and digest. Subsequent
 publication uses v3; there is no destructive bulk migration at startup.
-Captured non-text metadata is limited to 16 MiB across the whole envelope,
-with at most 64 fields per envelope/document object. Oversized metadata remains
+Captured non-text metadata, including framing punctuation and JSON whitespace,
+is limited to 16 MiB across the whole envelope, with at most 64 fields per
+envelope/document object. Inline legacy source-text values retain their separate
+per-document budget: indentation and extra separators cannot borrow that larger
+text allowance. A whitespace-heavy malformed archive is rejected while streaming
+rather than being scanned up to the much larger source-envelope limit. Oversized metadata remains
 listed as an unreadable archive and is retained until explicitly discarded.
 
 ## Inventory and retention
@@ -99,6 +106,25 @@ the live directory; this is not a frozen transactional snapshot. Archives
 published above an existing cursor appear after reopening the inventory.
 Direct numeric-offset command calls remain supported for compatibility,
 without concurrent-mutation guarantees. No archive is automatically deleted.
+
+Interactive CLI startup queues archive discovery on the existing serial disk
+worker after the terminal application starts, so enumeration and legacy
+metadata streaming do not delay the first workspace frame. The initial
+archive is still preserved before normal autosnapshots can begin. Headless
+`Workspace` callers retain synchronous discovery unless they explicitly request
+`defer_recovery=True`; diagnostics/snapshots remain non-persistent.
+
+A delayed discovery result can offer Restore only while the original workspace,
+document models and edit generations, navigation, layout and modal context
+remain current. Typing, navigation, another dialog, root changes or shutdown
+cancel or suppress the old offer; the archives stay available in **File →
+Recovery inventory**. Cancellation is checked during directory enumeration, between archives and at
+each 65,536-character read boundary inside a legacy metadata scan, releasing the disk
+queue for subsequent saves. Cancelling a scan always releases `recovery.guard`
+and preserves the archive. It does not interrupt an individual filesystem
+syscall or kernel-lock acquisition already in progress. Discovery errors leave the terminal usable and identify
+the inventory as the retry route. At most 32 detailed malformed-archive
+messages plus an aggregate count are retained per startup scan.
 
 Owner-liveness labels are resolved with archive metadata in the queued disk
 worker, never by synchronous lease reads in the overlay renderer. A failed
@@ -148,7 +174,14 @@ document model.
 
 Legacy single-document recovery uses the same path targeting, dirty-conflict
 and capacity checks as a multi-document bundle. It cannot replace an unrelated
-active buffer. When a complete 32-document recovery set needs the last slot,
+active buffer. A GitHub read-only tab has no native path, but is not an
+untitled local document: even a matching recovery document ID creates a
+separate local buffer rather than replacing that remote tab. Its source identity,
+read-only policy and any pending remote refresh remain attached to the original
+remote model. Recovered local text can be saved normally and still obeys the
+open-document capacity limit.
+
+When a complete 32-document recovery set needs the last slot,
 MDBM may retire its own untouched automatic Welcome/empty placeholder during
 the same validated update. User-created or edited untitled documents retain
 their capacity protection.
@@ -202,6 +235,13 @@ Modern ownership records identify this protocol. Acquiring the unheld kernel
 guard proves a modern owner has gone even if its recorded PID was reused.
 Unversioned legacy records still receive the conservative, non-signalling
 process-liveness check. Unknown or inaccessible legacy owners are retained.
+
+Closing a `StateStore` permanently disables that object before it releases
+its kernel ownership. A closed follower cannot subsequently clear, rewrite or
+read a recovery slot that a primary has reclaimed after its lease was removed;
+ordinary disabled-state writes remain inert and direct recovery transactions
+reject access. Repeated close is harmless. Workers must still be drained before
+closing the store, as the interactive shutdown path does.
 
 Other instances use their own recovery slots and leases. A *missing*
 tokenized lease permits the owner to treat a foreign archive as stale, but an
@@ -313,3 +353,19 @@ prevents an unchecked programmatic call from deleting a replacement that is
 *also* unreadable. Legacy internal callers must inspect first; there is no
 unversioned destructive fallback. This is an application-level cooperative
 revision check, not a defence against a hostile writer forging inode metadata.
+
+## Guarded exit and workspace changes
+
+Quit and Change workspace root recheck the complete current document set after
+each asynchronous save. A document created or first edited while another save
+runs receives its own Save / Discard / Cancel choice before the action can close
+its workspace or clear active recovery. A Discard choice authorizes only that
+model's current edit generation: editing an earlier discarded buffer while a
+later buffer saves requires a new choice. Unchanged approved discards are not
+prompted repeatedly. Cancel retains the buffers and existing recovery archive.
+
+The same revision check applies to explicitly scoped document guards, such as
+Trash, while keeping unrelated buffers outside that operation's selection.
+Changing the workspace object cancels an older continuation rather than applying
+its decision to the replacement workspace. Actual file writes still use their
+captured source snapshots and normal disk-conflict checks.

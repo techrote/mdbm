@@ -166,6 +166,38 @@ def test_superseded_layout_cancels_before_latest_source_is_published(monkeypatch
         worker.close()
 
 
+def test_superseded_markdown_parse_stops_before_finishing_old_blocks(monkeypatch):
+    entered=threading.Event(); release=threading.Event(); completed=[]
+    parser=m.MarkdownEngine.parser
+
+    def instrumented():
+        md=parser()
+        first=True
+
+        def hold(state,*args):
+            nonlocal first
+            if first and state.src.startswith('# Old'):
+                first=False; entered.set(); assert release.wait(5)
+            return False
+
+        md.block.ruler.before('table','test-hold',hold)
+        md.core.ruler.after('block','test-completed',lambda state:completed.append(state.src))
+        return md
+
+    monkeypatch.setattr(m.MarkdownEngine,'parser',staticmethod(instrumented))
+    worker=m.PreviewWorker()
+    try:
+        worker.request('doc','# Old\n\n'*1000,1,40,False)
+        assert entered.wait(5)
+        worker.request('doc','# Current',2,40,False)
+        release.set()
+        result=completion(worker)
+        assert result[1]==2 and result[3][0].headings[0].title=='Current'
+        assert completed==['# Current']
+    finally:
+        release.set(); worker.close()
+
+
 def snapshot(text, document_id='doc'):
     doc = m.DocumentModel(text)
     return m.DocumentSearchSnapshot(document_id, doc, doc.generation, doc.text,

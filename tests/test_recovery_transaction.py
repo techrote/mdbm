@@ -1165,3 +1165,60 @@ def test_embedded_nul_workspace_root_cannot_replace_recoverable_snapshot(
     assert (store.directory/name).read_bytes()==before_manifest
     assert {p.name:p.read_bytes() for p in store.directory.glob('content-*.bin')}==before_blobs
     assert store.read_recovery(name,4096)['documents'][0]['text']=='preserved unsaved text'
+
+
+@pytest.mark.parametrize('operation',['direct_write','partial_replacement'])
+@pytest.mark.parametrize('schema',[None,'mdbm-recovery/4.0','unrecognized'])
+def test_direct_recovery_entrypoints_reject_unknown_schema_despite_source_schema(
+        store,tmp_path,operation,schema):
+    """A source-schema hint cannot authorize lossy migration of a future envelope."""
+    name=store.recovery_name
+    store.write(name,bundle(tmp_path,['preserved current text']))
+    metadata=store.recovery_metadata(name,4096)
+    before={p.name:p.read_bytes() for p in store.directory.iterdir() if p.suffix in ('.json','.bin')}
+    candidate=bundle(tmp_path,['future-format replacement'])
+    candidate['source_schema']='mdbm-recovery/2.0'
+    if schema is None: candidate.pop('schema')
+    else: candidate['schema']=schema
+    with pytest.raises(m.MDBMError,match='Unsupported recovery format'):
+        if operation=='direct_write': store.write_recovery(name,candidate)
+        else: store.discard_recovery(name,candidate,expected_metadata=metadata)
+    assert {p.name:p.read_bytes() for p in store.directory.iterdir() if p.suffix in ('.json','.bin')}==before
+    assert store.read_recovery(name,4096)['documents'][0]['text']=='preserved current text'
+
+
+def test_closed_follower_cannot_modify_its_reclaimed_recovery_slot(store,tmp_path):
+    """Closing removes the lease, so the old object must lose every write capability."""
+    follower=m.StateStore(store.directory)
+    name=follower.recovery_name
+    follower.write(name,bundle(tmp_path,['old follower text']))
+    follower.close()
+    # A still-live primary may now reuse this stale, unleased archive slot.
+    store.write(name,bundle(tmp_path,['new primary text']))
+    current=(store.directory/name).read_bytes()
+    metadata=store.recovery_metadata(name,4096)
+    assert not follower.enabled and not follower.owns_lock
+    follower.clear_recovery()
+    follower.write(name,bundle(tmp_path,['closed follower overwrite']))
+    with pytest.raises(m.MDBMError,match='Persistence unavailable'):
+        follower.write_recovery(name,bundle(tmp_path,['closed direct overwrite']))
+    with pytest.raises(m.MDBMError,match='Persistence unavailable'):
+        follower.discard_recovery(name,expected_metadata=metadata)
+    follower.close()  # Repeated finalization must remain harmless.
+    assert (store.directory/name).read_bytes()==current
+    assert store.read_recovery(name,4096)['documents'][0]['text']=='new primary text'
+    assert store.read('lock.json')['token']==store.token
+
+
+def test_closed_primary_cannot_publish_unleased_recovery_in_a_successor_session(tmp_path):
+    first=m.StateStore(tmp_path/'state')
+    first.close()
+    successor=m.StateStore(tmp_path/'state')
+    try:
+        assert successor.enabled and successor.owns_lock
+        original={p.name:p.read_bytes() for p in successor.directory.iterdir()}
+        first.write(first.recovery_name,bundle(tmp_path,['late stale work']))
+        first.write('session.json',{'schema':'mdbm-session/2.0','root':'stale'})
+        assert {p.name:p.read_bytes() for p in successor.directory.iterdir()}==original
+        assert not first.enabled and first.read('lock.json') is None
+    finally: successor.close()
