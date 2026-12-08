@@ -100,10 +100,39 @@ belong to one parser instance, so concurrent documents and subsequent parses
 remain independent. Long delimiter runs also check cancellation during token
 emission, even when they are handled within one inline rule invocation.
 
-This is an allocation-count limit, not a hard process-memory quota. Source
-normalization, line indexes, token contents and syntax-highlighting structures
-have separate costs; their bytes are not equivalent to the token count. The
-source-size and preview-row limits continue to apply. Regression cases exercise
+Before its first token, the block parser builds five per-line index lists.
+A newline-only source can therefore allocate a large index without approaching
+the token budget. A separate 500,000-source-line preflight now stops that path
+before normalization and those lists are constructed, and reports a source-line
+budget diagnostic. Nested block parsing also checks its cumulative indexed lines.
+The preflight counts normalized source newlines, including the final logical
+line, rather than treating Unicode paragraph/line separators as source newlines.
+
+These are allocation-count limits, not a hard process-memory quota. Source
+normalization, token contents and syntax-highlighting structures have separate
+costs; their bytes are not equivalent to the token or line counts. The source-size
+and preview-row limits continue to apply. Regression cases exercise
 both parser modes, inline-only expansion, nested labels, tables, footnote and
 checkbox generation, cancellation, concurrent parser isolation, and continued
-editing after a budget diagnostic.
+editing after a budget diagnostic. Source-line cases verify that oversized
+normalized LF, CRLF and CR input never constructs a block-parser index.
+
+The [expansion-budget baseline](verification/markdown-budget-baseline-2026-12-08.json)
+and [candidate](verification/markdown-budget-candidate-2026-12-08.json) use three
+fresh processes per workload, record the runtime digest and exact dependency
+versions, and are reproducible with
+[`tests/measure_markdown_budgets.py`](../tests/measure_markdown_budgets.py).
+
+| Workload | Baseline median | Candidate median | Baseline / candidate peak process RSS |
+| --- | ---: | ---: | ---: |
+| 150,000 inline emphasis runs | 5,268.734 ms | 1,995.736 ms, token diagnostic | 268.83 / 218.82 MiB |
+| 700,000 delimiter characters | 2,354.143 ms | 1,670.029 ms, token diagnostic | 329.06 / 236.61 MiB |
+| 1,000,000 newline characters | 425.025 ms | 2.719 ms, source-line diagnostic | 155.30 / 33.10 MiB |
+| 10,000 ordinary checklist items | 515.168 ms | 537.185 ms, complete preview | 62.38 / 62.29 MiB |
+
+The first three candidate cases deliberately stop an oversized preview rather
+than finishing the same output as the baseline. RSS includes the interpreter,
+dependencies and input source; it is not an estimate of bytes per token. The
+ordinary checklist still completes, with approximately 4.3% added time in this
+shared-host sample. The count limits trade that bookkeeping for bounded parser
+expansion and do not eliminate all large-document costs.

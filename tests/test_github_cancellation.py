@@ -191,18 +191,30 @@ def test_response_survives_idle_intervals_between_partial_reads(monkeypatch,chun
 def test_cancel_interrupts_full_send_buffer_without_shutdown_wakeup(monkeypatch):
     sender,receiver=socket.socketpair(); sender.setblocking(False)
     sender.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,4096)
+    receiver.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,4096)
     guard=m._GitHubRequestGuard(5); guard.attach(sender)
     monkeypatch.setattr(guard,'_shutdown',lambda stream:None)
     waiting=threading.Event(); original=guard.wait
     def wait(stream,*,writing=False):
         assert writing; waiting.set(); original(stream,writing=writing)
     monkeypatch.setattr(guard,'wait',wait)
-    thread,done,outcome=request_thread(lambda:m._GitHubSocket(sender,guard).sendall(b'x'*(1024*1024)))
+    def fill_send_buffer():
+        # Windows socketpair uses TCP; the peer's initial advertised window can
+        # accept more than 1 MiB even after shrinking SO_RCVBUF. Keep the
+        # allocation small and send bounded chunks until actual backpressure.
+        stream=m._GitHubSocket(sender,guard); chunk=b'x'*65536; sent=0
+        while sent<64*1024*1024:
+            stream.sendall(chunk); sent+=len(chunk)
+        return sent
+    thread,done,outcome=request_thread(fill_send_buffer)
     try:
-        assert waiting.wait(2); guard.cancel('GitHub client is closed.')
+        assert waiting.wait(2), ('Probe did not reach backpressure',outcome)
+        guard.cancel('GitHub client is closed.')
         assert done.wait(1)
         assert isinstance(outcome[0],m.GitHubError) and 'closed' in str(outcome[0])
-    finally: guard.finish(); sender.close(); receiver.close(); thread.join(3)
+    finally:
+        guard.cancel('GitHub client is closed.'); guard.finish()
+        sender.close(); receiver.close(); thread.join(3)
     assert not thread.is_alive()
 
 

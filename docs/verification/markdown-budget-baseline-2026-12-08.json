@@ -1,0 +1,175 @@
+{
+  "schema": "mdbm-markdown-expansion-budget/1.0",
+  "source_sha256": "337accd78ccc02e9760e8ba2957663b29e2bb1700d6041bcb1a2e97c251ced04",
+  "python": "3.12.16",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "dependencies": {
+    "markdown-it-py": "4.3.0",
+    "mdit-py-plugins": "0.6.1",
+    "regex": "2026.12.6",
+    "Pygments": "2.21.0"
+  },
+  "scope": "Fresh process per sample. Headless parse only; RSS includes interpreter, dependencies and source. No physical terminal or hard heap quota claim.",
+  "cases": [
+    {
+      "case": "inline-emphasis",
+      "observations": [
+        {
+          "case": "inline-emphasis",
+          "source_characters": 600000,
+          "source_lines": 1,
+          "parse_ms": 5268.734,
+          "process_peak_rss_bytes": 281886720,
+          "preview_blocks": 1,
+          "diagnostics": [],
+          "token_limit": 500000,
+          "source_line_limit": null
+        },
+        {
+          "case": "inline-emphasis",
+          "source_characters": 600000,
+          "source_lines": 1,
+          "parse_ms": 5248.56,
+          "process_peak_rss_bytes": 264445952,
+          "preview_blocks": 1,
+          "diagnostics": [],
+          "token_limit": 500000,
+          "source_line_limit": null
+        },
+        {
+          "case": "inline-emphasis",
+          "source_characters": 600000,
+          "source_lines": 1,
+          "parse_ms": 5707.388,
+          "process_peak_rss_bytes": 265609216,
+          "preview_blocks": 1,
+          "diagnostics": [],
+          "token_limit": 500000,
+          "source_line_limit": null
+        }
+      ],
+      "median_parse_ms": 5268.734,
+      "peak_rss_bytes": 281886720
+    },
+    {
+      "case": "delimiter-run",
+      "observations": [
+        {
+          "case": "delimiter-run",
+          "source_characters": 700005,
+          "source_lines": 1,
+          "parse_ms": 2354.143,
+          "process_peak_rss_bytes": 345034752,
+          "preview_blocks": 1,
+          "diagnostics": [],
+          "token_limit": 500000,
+          "source_line_limit": null
+        },
+        {
+          "case": "delimiter-run",
+          "source_characters": 700005,
+          "source_lines": 1,
+          "parse_ms": 2372.107,
+          "process_peak_rss_bytes": 344563712,
+          "preview_blocks": 1,
+          "diagnostics": [],
+          "token_limit": 500000,
+          "source_line_limit": null
+        },
+        {
+          "case": "delimiter-run",
+          "source_characters": 700005,
+          "source_lines": 1,
+          "parse_ms": 2268.79,
+          "process_peak_rss_bytes": 345047040,
+          "preview_blocks": 1,
+          "diagnostics": [],
+          "token_limit": 500000,
+          "source_line_limit": null
+        }
+      ],
+      "median_parse_ms": 2354.143,
+      "peak_rss_bytes": 345047040
+    },
+    {
+      "case": "blank-lines",
+      "observations": [
+        {
+          "case": "blank-lines",
+          "source_characters": 1000000,
+          "source_lines": 1000001,
+          "parse_ms": 419.684,
+          "process_peak_rss_bytes": 162840576,
+          "preview_blocks": 1,
+          "diagnostics": [],
+          "token_limit": 500000,
+          "source_line_limit": null
+        },
+        {
+          "case": "blank-lines",
+          "source_characters": 1000000,
+          "source_lines": 1000001,
+          "parse_ms": 425.025,
+          "process_peak_rss_bytes": 161304576,
+          "preview_blocks": 1,
+          "diagnostics": [],
+          "token_limit": 500000,
+          "source_line_limit": null
+        },
+        {
+          "case": "blank-lines",
+          "source_characters": 1000000,
+          "source_lines": 1000001,
+          "parse_ms": 490.719,
+          "process_peak_rss_bytes": 162840576,
+          "preview_blocks": 1,
+          "diagnostics": [],
+          "token_limit": 500000,
+          "source_line_limit": null
+        }
+      ],
+      "median_parse_ms": 425.025,
+      "peak_rss_bytes": 162840576
+    },
+    {
+      "case": "ordinary-checklist",
+      "observations": [
+        {
+          "case": "ordinary-checklist",
+          "source_characters": 110000,
+          "source_lines": 10001,
+          "parse_ms": 474.865,
+          "process_peak_rss_bytes": 65355776,
+          "preview_blocks": 10000,
+          "diagnostics": [],
+          "token_limit": 500000,
+          "source_line_limit": null
+        },
+        {
+          "case": "ordinary-checklist",
+          "source_characters": 110000,
+          "source_lines": 10001,
+          "parse_ms": 515.168,
+          "process_peak_rss_bytes": 65409024,
+          "preview_blocks": 10000,
+          "diagnostics": [],
+          "token_limit": 500000,
+          "source_line_limit": null
+        },
+        {
+          "case": "ordinary-checklist",
+          "source_characters": 110000,
+          "source_lines": 10001,
+          "parse_ms": 563.392,
+          "process_peak_rss_bytes": 65093632,
+          "preview_blocks": 10000,
+          "diagnostics": [],
+          "token_limit": 500000,
+          "source_line_limit": null
+        }
+      ],
+      "median_parse_ms": 515.168,
+      "peak_rss_bytes": 65409024
+    }
+  ]
+}

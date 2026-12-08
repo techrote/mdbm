@@ -4,6 +4,14 @@
 
 Version **1.0.0a5** is a runnable implementation alpha, not a declaration that every acceptance gate in the supplied plan has passed. The application has one runtime Python source, `mdbm.py`. Themes are validated TOML data; they cannot execute code or operate the editor.
 
+The [December 2026 continuation](docs/CONTINUATION_PASS_2026-12-08.md) brings
+public GitHub reading and editable local copies together with the multi-document
+workspace. It improves large-file input, cancellable parsing and network work,
+startup, recovery ownership, script process cleanup, high contrast and small
+terminal interactions. The review branch also qualifies source/wheel packages
+and a private-runtime Windows evaluator. The report distinguishes successful
+checks from the native terminal and accessibility work still required.
+
 The [November 2026 improvement pass](docs/IMPROVEMENT_PASS_2026-11-03.md)
 adds a searchable document switcher, search across open buffers, and guarded
 Save All. It also repairs multi-document recovery, preview handoffs,
@@ -84,6 +92,10 @@ The [GitHub Contents API](https://docs.github.com/en/rest/repos/contents#get-rep
 **Current limitations:** Public GitHub repositories only; HTTPS only; GitHub Contents API rate limits apply, and very large files that the Contents API does not return in Base64 cannot be opened. Only Markdown documents and directories open internally; binary files and scripts are not fetched or executed. Private repositories, credentials, commits/PR editing and GitHub write operations are intentionally **not implemented**. Ref names containing slashes survive session restore and generated URLs without ambiguity. In pasted URLs, encode a slash inside the ref as `%2F` (for example `blob/feature%2Fdocs/README.md`), or navigate from a repository with that known default branch. An unencoded slash can still be ambiguous between a branch component and a directory.
 
 ## Using the workspace
+
+For a guided exercise, open
+[`examples/continuation-tour.md`](examples/continuation-tour.md). It covers
+reading across tabs, Save As, search, layouts, public GitHub copies and recovery.
 
 Filesystem occupies the left column; its **[T]** button switches to Contents without discarding tile memories. View starts above Edit. The right-hand **[S]** buttons swap their order; **[M]** opens a compact tile menu and **[x]** hides a tile. **[+T]**, the Tile menu and **Ctrl+T** restore hidden tiles. At small sizes the application shows one focused tile rather than crushing all four into unusable rectangles.
 
@@ -192,6 +204,14 @@ listing is ready; F5 refreshes it. Headless snapshots wait for their directory
 listing so their output remains deterministic.
 
 The preview supports CommonMark, tables, task lists, strikethrough, HTTP(S) autolinks, footnotes and Pygments fenced-code styling. HTML is rendered literally, not executed. No remote images are fetched. Local links must remain in the rooted workspace; external browser links require confirmation.
+
+Large previews have token and row budgets. If parsing reaches its token budget,
+View shows a diagnostic and the original source remains editable. Checklist
+postprocessing is linear, and obsolete parse work can be cancelled during block,
+inline and task-list processing. Footnote destinations coexist with identically
+named authored headings; linked image placeholders retain their parent link.
+See the [Markdown continuation](docs/MARKDOWN_CONTINUATION_2026-12-08.md) for
+the measured limits and source-mapping cases.
 
 Files are UTF-8. Existing BOMs and uniform newline conventions are preserved; mixed line endings are diagnosed and normalized to the dominant convention on save. Existing unsafe controls remain in the source but render as safe replacements. New pasted controls are sanitized. Combining marks and CJK widths are handled at cell boundaries; some ambiguous emoji/ZWJ sequences display as replacement cells while retaining their source.
 
@@ -308,21 +328,28 @@ python tests/render_animation_gallery.py
 ```
 
 The current source-bound results and remaining findings are recorded in
-[the continuation report](docs/EXTENSION_PASS_2026-11-03.md). The permanent
+[the December continuation report](docs/CONTINUATION_PASS_2026-12-08.md). The permanent
 [CI workflow](.github/workflows/tests.yml) runs the full suite on Ubuntu
-with Python 3.11 and 3.13 and on Windows with Python 3.13. Every job requires
+with Python 3.11 and 3.13, Windows with Python 3.13 and 3.14, and macOS with
+Python 3.13. Every job requires
 the real Markdown plugins, builds a wheel, and checks installed console
 entry points plus all packaged themes in both target and prefix layouts.
+The Linux 3.13 job also verifies a complete source archive; the Windows 3.14
+job builds and relocates the private-runtime evaluator before publishing it.
 
 The suite includes **96 deterministic golden configurations**, real POSIX
-pseudo-terminal interactions, recovery/data-loss regressions, deterministic
-preview interleavings, and a live-child state-lock probe on both platforms.
+pseudo-terminal and native Windows ConPTY interactions, recovery/data-loss
+regressions, deterministic preview interleavings, and live-child state-lock
+probes. Platform-specific cases run on their matching operating system.
 PTY assertions reconstruct the visible terminal screen before checking text;
 raw escape sequences are retained for terminal-mode cleanup checks.
 Golden baselines remain implementation regression fixtures, not an independent
 visual oracle. `tests/update_goldens.py` updates them explicitly; review the
-gallery rather than accepting changed hashes blindly. This pass does not
-change the golden baselines.
+gallery rather than accepting changed hashes blindly. Four high-contrast
+baselines changed after resolved content colours were repaired; the
+[actual-cell before/after comparison](docs/screenshots/accessibility/high-contrast-comparison.png)
+and [contrast audit](docs/ACCESSIBILITY_CONTINUATION_2026-12-08.md) record why.
+The other 92 cases retain their previous digests.
 
 The 513-test/bootstrap-parser measurements in the original implementation
 report are retained as historical evidence. This pass installs and tests
@@ -350,10 +377,13 @@ reuses valid parsed Markdown, fragment navigation waits for matching preview
 work, and open-buffer search plus file/recovery publication run off the
 interactive input loop. The continuation records large-document measurements,
 including tail latency; compositor timing alone does not qualify physical
-terminal latency. Startup restoration and some
-administrative file operations remain synchronous.
+terminal latency. Explicit local-file startup and session preparation are
+deferred; some administrative file operations remain synchronous.
 
-Start with copies of valuable documents while evaluating this alpha. The exact delivered scope, remaining gaps, measurements and commands are in **`docs/IMPLEMENTATION_REPORT.md`**.
+Start with copies of valuable documents while evaluating this alpha. The
+[December report](docs/CONTINUATION_PASS_2026-12-08.md) records the current
+scope and qualification; the original implementation and November reports
+remain available as historical records.
 
 ## Package map
 

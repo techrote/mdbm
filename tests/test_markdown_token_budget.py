@@ -8,6 +8,7 @@ import mdbm as m
 
 
 WARNING='Preview token budget reached; source remains editable.'
+LINE_WARNING='Preview source line budget reached; source remains editable.'
 
 
 @pytest.mark.parametrize('source',[
@@ -103,3 +104,42 @@ def test_ordinary_documents_still_parse_under_small_sufficient_budget(monkeypatc
     monkeypatch.setattr(m,'MAX_PARSE_TOKENS',64)
     parsed=m.MarkdownEngine().parse(source)
     assert not parsed.diagnostics
+
+
+@pytest.mark.parametrize('source',['\n'*64,'\r\n'*64,'\r'*64,'   \n'*64])
+def test_source_line_budget_precedes_parser_index_allocation(monkeypatch,source):
+    monkeypatch.setattr(m,'MAX_PARSE_LINES',32)
+    def forbidden(*args,**kwargs):
+        pytest.fail('Oversized line index was allocated before its budget check')
+    monkeypatch.setattr(m.MarkdownBlockState,'__init__',forbidden)
+    parsed=m.MarkdownEngine().parse(source,11)
+    assert parsed.generation==11 and parsed.diagnostics==(LINE_WARNING,)
+    assert not parsed.headings and len(parsed.blocks)==1
+
+
+def test_source_line_budget_has_a_fresh_counter_for_each_document(monkeypatch):
+    monkeypatch.setattr(m,'MAX_PARSE_LINES',4)
+    engine=m.MarkdownEngine()
+    for _ in range(3):
+        assert not engine.parse('# Heading\n\nparagraph\n').diagnostics
+    assert engine.parse('# Heading\n\nparagraph\n\n').diagnostics==(LINE_WARNING,)
+
+
+def test_oversized_newline_source_stops_before_normalization(monkeypatch):
+    monkeypatch.setattr(m,'MAX_PARSE_LINES',32)
+    parser=m.MarkdownEngine.parser()
+    def forbidden(state):pytest.fail('Oversized source reached parser normalization')
+    parser.core.ruler.at('normalize',forbidden)
+    monkeypatch.setattr(m.MarkdownEngine,'parser',staticmethod(lambda:parser))
+    assert m.MarkdownEngine().parse('\r\n'*32).diagnostics==(LINE_WARNING,)
+
+
+def test_source_line_budget_counts_newlines_not_unicode_separators(monkeypatch):
+    monkeypatch.setattr(m,'MAX_PARSE_LINES',4)
+    parsed=m.MarkdownEngine().parse('a\u2028b\u2029c\v\fd\u0085e')
+    assert not parsed.diagnostics
+
+
+def test_empty_source_needs_no_line_index_even_with_zero_budget(monkeypatch):
+    monkeypatch.setattr(m,'MAX_PARSE_LINES',0)
+    assert not m.MarkdownEngine().parse('').diagnostics

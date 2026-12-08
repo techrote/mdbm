@@ -325,6 +325,31 @@ sequences: typing `X`, releasing the earlier drag, then typing `Z` saves
 caret and saves the insertion at that row. Native terminal/font behavior on
 other platforms remains separately qualified.
 
+## Document reading state on activation
+
+Tab activation previously restored each document's memories and then treated
+the model switch as an edit. The common command dispatcher moved both Edit
+and View back to the caret and invalidated an already completed preview.
+A reader scrolled to preview row 40 therefore returned to row 0 when switching
+back through a tab, the document picker or a navigation command.
+
+The dispatcher now invalidates and reveals the caret only after a source edit
+to the same model. Document binding remains responsible for restored reading
+positions and preview validity. Explicit source/search navigation still
+reveals its requested position, and edits still invalidate stale previews.
+Pointer tabs, the picker, palette, Previous document and closing the active
+neighbor retain independent Edit/View/Contents scroll, source selection,
+selected preview link and completed preview state. A real Linux PTY test
+scrolls through twenty rendered paragraphs, opens another file, and returns
+through Ctrl+B to the same visible reading block without modifying either file.
+
+Filesystem and Contents parent navigation also reveal their newly selected
+row. Previously, Left could select ancestor row 0 while keeping scroll at
+row 80, leaving the highlight and the next Enter target offscreen. Left/Right
+now apply the same visibility adjustment as vertical navigation. Wheel
+scrolling remains independent until another selection navigation key is used.
+The regression checks both navigators at full and compact terminal sizes.
+
 ## Reproducible measurements
 
 Run `python tests/measure_long_lines.py`. To compare an earlier runtime, extract

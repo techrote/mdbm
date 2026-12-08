@@ -20,12 +20,14 @@ class TerminalLog(io.StringIO):
         return super().write(text)
 
 
-def expect_screen(child, text, *, present=True):
+def expect_screen(child, text, *, present=True, region=None):
     """Wait on displayed cells, not contiguous bytes in an incremental diff."""
     import pexpect
     deadline=time.monotonic()+child.timeout
     while True:
-        visible='\n'.join(child.logfile_read.screen.display)
+        rows=child.logfile_read.screen.display
+        visible='\n'.join(rows if region is None else
+                          (row[region.x:region.right] for row in rows[region.y:region.bottom]))
         if (text in visible)==present:
             return
         remaining=deadline-time.monotonic()
@@ -289,5 +291,27 @@ def test_pty_document_picker_search_and_save_all(tmp_path):
         child.send('SECOND_EDIT\r'); expect_screen(child,'second.md:1:1')
         child.send('\r'); expect_screen(child,'Found in second.md')
         finish(child)
+    finally:
+        if child.isalive(): child.close(force=True)
+
+
+def test_pty_document_switch_restores_preview_reading_position(tmp_path):
+    source='\n\n'.join(f'READ_BLOCK{row:03}' for row in range(100))+'\n'
+    child,original,log=launch(tmp_path,source)
+    second=tmp_path/'second.md'; second.write_text('SECOND_READING_DOCUMENT\n',encoding='utf-8')
+    try:
+        cfg=m.load_config(tmp_path/'mdbm.conf'); w=m.Workspace(cfg,original,persist=False,restore=False)
+        w.frame(100,30)
+        expect_screen(child,'READ_BLOCK003',region=w.geometry.contents[m.Tile.VIEW])
+        child.send('\x1b4'+'\x1b[6~'*4)  # View, then four PageDown keys.
+        expect_screen(child,'READ_BLOCK020')
+        child.sendcontrol('o'); expect_screen(child,'Open file')
+        child.send('\x1b[200~'+str(second)+'\x1b[201~\r')
+        expect_screen(child,'SECOND_READING_DOCUMENT')
+        child.send('\x1b4'); child.sendcontrol('b'); expect_screen(child,'Switch document')
+        child.send('note.md\r'); expect_screen(child,'Switch document',present=False)
+        expect_screen(child,'READ_BLOCK020')
+        finish(child)
+        assert original.read_text()==source and second.read_text()=='SECOND_READING_DOCUMENT\n'
     finally:
         if child.isalive(): child.close(force=True)

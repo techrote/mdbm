@@ -1,13 +1,14 @@
 # Test and acceptance plan
 
-Status: contract; `EXTENSION_PASS_2026-11-03.md` lists current verification,
-and `IMPLEMENTATION_REPORT.md` retains the original measurements.
+Status: contract; `CONTINUATION_PASS_2026-12-08.md` lists current verification.
+`EXTENSION_PASS_2026-11-03.md` and `IMPLEMENTATION_REPORT.md` retain the earlier
+measurements and their original qualification boundaries.
 
 Run `python -m pytest -q`. Tests cover strict theme/config validation, hostile Unicode, bounds, inheritance/reference cycles, RLE expansion, all patterns, masks and layer modes; document edit deltas and grapheme navigation; source mapping; atomic save, conflict and symlink guards; recovery; geometry; command parity; pointer capture/rollback; overlay click-through; theme preview rollback; and safe script arguments/cancellation.
 
 Deterministic randomized tests mutate nested TOML-like objects, strings, geometry, visibility/order combinations and edit sequences. They use seeded standard-library randomness so they remain runnable without a property-testing framework. Golden cell hashes cover 40×12, 80×24, 120×40 and 200×60 with three reference themes, colour-depth modes, ASCII/Unicode, reduced motion and immersion. Snapshots are cell buffers, not screenshots of an unrelated mock-up.
 
-PTY acceptance launches the actual application in an alternate screen, sends real keys and mouse reports, edits/saves a file, tests dirty-exit cancellation and verifies exit status plus restored terminal echo. The POSIX PTY tests are skipped on Windows; they can run on macOS but do not establish native Terminal.app or iTerm2 behavior. A separate platform matrix is recorded in the release report.
+PTY acceptance launches the actual application in an alternate screen, sends real keys and mouse reports, edits/saves a file, tests dirty-exit cancellation and verifies exit status plus restored terminal echo. POSIX PTY cases run on Linux/macOS. Native Windows ConPTY cases separately verify all three standard handles, Unicode editing/Save/resize/Quit and dirty-exit Cancel/Discard. A draining bounded reader and VT screen reconstruction keep output and process cleanup observable. These checks do not establish physical Windows Terminal, Terminal.app or iTerm2 behavior. A source-bound platform matrix is recorded in the continuation report.
 
 PTY visible-text assertions use a reconstructed VT screen because a physical
 diff may skip characters already present on screen. Raw EOF and terminal-mode
@@ -40,13 +41,38 @@ Workspace and appearance tests cover preview/apply/cancel, committed-only
 session persistence, custom preset validation/capacity, exact maximize/restore,
 keyboard/pointer routes, and usable scrolling/hit rows down to 20×6. Quiet Study
 is checked across the representative sizes and colour/accessibility profiles.
-The existing 96 golden baselines remain unchanged.
+The suite retains 96 golden configurations. Four high-contrast fixtures changed
+after resolved content colours were repaired; the accessibility continuation
+records the independent ratio audit and actual-cell comparison. The other 92
+digests remain unchanged. Subsequent interaction, motion and Markdown fixes
+must preserve those reviewed baselines unless their changed appearance is
+explicitly justified.
 
-Permanent CI runs Ubuntu Python 3.11/3.13 and Windows Python 3.13 without
-filtering the Windows suite. Every job verifies release Markdown plugins and
+Permanent CI runs Ubuntu Python 3.11/3.13, Windows Python 3.13/3.14 and macOS
+Python 3.13 without filtering the Windows suite. Every job verifies release Markdown plugins and
 installs the built wheel into fresh target and prefix directories outside the
 source tree, then compiles all packaged themes and exercises the console entry
-point. Only platform-specific PTY tests are skipped on Windows.
+point. Platform-specific cases are skipped only where their native APIs are
+unavailable. The Linux 3.13 job builds a source archive and checks helper/fixture
+completeness. The Windows 3.14 job verifies a portable evaluator after relocation
+to a path containing spaces, with external Python settings deliberately made
+unusable. The evaluator checks dependencies, themes, Save, a trusted Unicode
+script and the actual batch launcher before its artifact is uploaded.
+
+Network regressions use loopback HTTP/TLS peers and controlled cancellation.
+They retain the one-second connected-read close requirement on Windows and
+POSIX, including when cross-thread socket shutdown does not wake a blocked
+operation. Partial/chunked bodies, delayed reads, proxy CONNECT, default TLS
+verification, ambiguous framing, bounded cache eviction and stale-result
+ownership receive separate coverage. Host DNS calls cannot be forcibly stopped;
+their late results must be rejected without starting a connection.
+
+Markdown regressions count block, inline, nested-label and generated note/task
+tokens during parsing. Oversized expansion must produce a visible diagnostic
+without modifying source or undo history. Cancellation must work inside long
+delimiter emission and linear checklist processing. Differential oracles cover
+ordinary nested list semantics, while explicit regressions cover plugin edge
+cases corrected by the host.
 
 Performance probes report distributions at 160×50, not a single best sample. Measure composition and end-to-end terminal latency separately: a fast composition result does not establish p95 input-to-frame <50 ms. Exercise a 100000-line source, bounded undo, preview work queue and script output. Verify unchanged frames have zero logical damage and local caret changes do not force an application-wide terminal clear.
 

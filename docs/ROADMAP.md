@@ -1,6 +1,6 @@
 # Roadmap
 
-## Current build: 1.0.0a4
+## Current build: 1.0.0a5
 
 A single-source, cell-native Markdown workspace with protected host interaction
 planes, safe data-only themes, source-mapped preview, guarded files and scripts,
@@ -15,6 +15,15 @@ maximize/restore, appearance transactions and Quiet Study. See
 [the continuation record](EXTENSION_PASS_2026-11-03.md) and
 [the earlier review](IMPROVEMENT_PASS_2026-11-03.md).
 
+The [December continuation](CONTINUATION_PASS_2026-12-08.md) integrates public
+GitHub reading with editable local copies, extends script ownership to process
+groups/jobs and inherited pipes, and adds a Windows portable evaluator with
+an isolated embedded interpreter. It defers startup and directory discovery,
+bounds Unicode line geometry and parser token allocations, makes task-list
+processing linear, and repairs recovery/navigation ownership. Native ConPTY,
+macOS CI, source-archive checks, resolved high contrast and aggregate decorative
+cadence now have reproducible regression coverage.
+
 ## Next reliability work
 
 1. Qualify Windows Terminal and macOS/Linux GUI terminals using the native
@@ -25,14 +34,18 @@ maximize/restore, appearance transactions and Quiet Study. See
    to the rendered document. Width-only parse reuse, deferred fragment navigation,
    asynchronous open-buffer search and disk publication are implemented. Use
    the new input-to-composed-frame probe and native terminal timing separately.
-3. Extend script lifecycle ownership to descendants and inherited output pipes
-   on both Windows and POSIX, with explicit process-tree cancellation tests.
+3. Extend sustained-workload qualification across preview, network and native
+   terminal interaction, beyond the dedicated persistence and transport probes.
+   Keep published artifacts tied to the source that passed their package and
+   relocation checks.
 
 ## Remaining product-contract work
 
-Complete the fine-grained semantic theme vocabulary, broader Markdown
-conformance coverage and accessibility/whole-scene flash auditing against the
-published contracts. Improve terminal-specific emoji and clipboard adapters
+Complete broader Markdown conformance coverage, the remaining semantic theme
+vocabulary and physical-display accessibility/whole-scene flash auditing against
+the published contracts. Resolved content contrast and aggregate decorative
+cadence have automated coverage, with explicit limits in the accessibility
+continuation. Improve terminal-specific emoji and clipboard adapters
 only against measured native behavior. These gates are not satisfied by unit
 tests or compositor screenshots alone.
 

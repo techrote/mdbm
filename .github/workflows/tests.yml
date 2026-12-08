@@ -48,7 +48,7 @@ jobs:
       - name: Require the release Markdown parser
         run: python -c "import mdbm; assert mdbm.HAVE_MDIT_PLUGINS, 'Release tests require mdit-py-plugins'"
       - name: Full regression suite
-        run: python -m pytest -q --junitxml=test-results.xml
+        run: python -m pytest -q --durations=20 -o faulthandler_timeout=120 --junitxml=test-results.xml
       - name: Build wheel
         run: python -m pip wheel --no-deps --wheel-dir wheelhouse .
       - name: Exercise installed entry point and all themes

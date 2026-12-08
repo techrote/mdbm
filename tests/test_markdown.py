@@ -175,11 +175,13 @@ def test_obsolete_parse_can_stop_inside_inline_parsing(monkeypatch):
     def cancelled():
         nonlocal calls
         calls+=1
-        return calls>=3
+        # Arm by semantic phase rather than a fixed number of checkpoints;
+        # earlier cancellation checks may be added before line indexing.
+        return 'block' in completed
 
     with pytest.raises(m.CancelledWork):
         m.MarkdownEngine().parse('*emphasis* and `code` '*1000,cancelled=cancelled)
-    assert calls==3 and completed==['block']
+    assert calls>=1 and completed==['block']
 
 
 @pytest.mark.parametrize('text', [TEXT,

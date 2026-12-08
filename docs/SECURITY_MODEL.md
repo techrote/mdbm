@@ -49,7 +49,13 @@ unreferenced under the shared publication guard; an unreadable archive prevents
 collection because it may still reference useful data.
 
 The preview worker's extra LRU is limited to four parses and eight Mi source
-characters. Search has one pending query and one latest result, with at most
+characters. A parse stops before emitting more than 500,000 block/inline tokens,
+including nested labels, temporary delimiter tokens and generated notes/tasks.
+A separate 500,000-source-line preflight runs before newline normalization and
+line-index allocation; nested block parses share the indexed-line budget.
+Exhausting either limit publishes a visible preview diagnostic while retaining
+the editable source. These counts do not represent a hard heap-byte quota.
+Search has one pending query and one latest result, with at most
 200 matches. Disk work has at most 72 accepted jobs; replaceable pending state
 jobs are coalesced and no accepted atomic write is silently abandoned. These
 are explicit work limits, not a claim that Python object memory equals source
@@ -181,8 +187,13 @@ Windows filesystem paths. CLI URL requests start after the terminal and bounded
 network worker are ready; nonterminal interactive invocations fail before any
 remote request.
 
-Response reads check a monotonic deadline between bounded socket reads; the
-socket itself also has a timeout. JSON is bounded by response bytes, 64 nested
+Connected I/O uses nonblocking sockets with at most 100 ms polling slices and
+checks the monotonic deadline and cancellation before/after each wait. This
+does not depend on cross-thread shutdown waking a Windows socket operation.
+TLS WantRead/WantWrite and partial sends keep their retry state, while a guarded
+raw reader retains ordinary buffered HTTP parsing without socket-timeout
+poisoning. DNS remains host-controlled and late results are rejected. JSON is
+bounded by response bytes, 64 nested
 container levels and 100,000 structural members before transport data is used.
 Malformed/incomplete responses can use an intact, semantically valid stale
 cache. A valid envelope hash alone does not admit a cache body of the wrong

@@ -430,6 +430,21 @@ revision check, not a defence against a hostile writer forging inode metadata.
 
 ## Guarded exit and workspace changes
 
+Session publication shares the reader's 1 MiB encoded-JSON limit. Before any
+replacement, an oversized session is rejected with a visible persistence error
+and the previous record is retained. Document IDs, paths, saved fingerprints
+and recovery source text are never shortened to make a state record fit.
+
+Disposable navigation preferences have their own smaller budgets. Each
+document retains its own deterministic prefix of collapsed-heading keys;
+expanded-directory key lists use the same 16 KiB ASCII-escaped JSON budget.
+Values longer than the reader accepts are omitted. Filter text retains a
+prefix fitting 1 KiB of encoded JSON and the existing 1,024-character limit.
+Ordinary navigation values round-trip unchanged, and these persistence limits
+do not modify the live workspace's navigation. This prevents accumulated
+Unicode headings, directory expansions or long filters from making a session
+unreadable or crowding unsaved source out of a recovery manifest.
+
 Quit and Change workspace root recheck the complete current document set after
 each asynchronous save. A document created or first edited while another save
 runs receives its own Save / Discard / Cancel choice before the action can close

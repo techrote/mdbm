@@ -1,0 +1,28 @@
+{
+  "schema": "mdbm-minimum-dependencies/1.0",
+  "source_git_revision": "ac8043c2711054e7c0271e42539a791742f43512",
+  "runtime_source_sha256": "97704e64fe78d4b5c42c574f02951e9d9951f4a30f54dd83358fda5d830f4674",
+  "python": "3.12.16",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "command": "PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -p no:cacheprovider --junitxml=minimum-dependencies.xml",
+  "isolated_environment": true,
+  "shared_environment_modified": false,
+  "tests": 1871,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 22,
+  "seconds": 373.201,
+  "versions": {
+    "prompt-toolkit": "3.0.53",
+    "markdown-it-py": "4.2.0",
+    "mdit-py-plugins": "0.6.1",
+    "Pygments": "2.18.0",
+    "wcwidth": "0.2.13",
+    "Send2Trash": "2.1.0",
+    "regex": "2024.11.6",
+    "pytest": "8.0.0",
+    "pexpect": "4.9.0",
+    "pyte": "0.8.2"
+  },
+  "scope": "All runtime lower bounds and pytest8.0; full Linux regression suite. Native Windows cases skipped. Does not include the later parser source-line preflight."
+}

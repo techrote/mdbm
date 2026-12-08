@@ -1,0 +1,123 @@
+{
+  "schema": "mdbm-github-transport-probe/1.0",
+  "source_sha256": "5653626904071b152e1f0f6db824b183612dbd87b4ba5a2b22d677285c137e43",
+  "probe_sha256": "1bb205cba4d367adfaecd30ea068d20777a0fed6ecce13fac1723d2dec2b753a",
+  "python": "3.12.16",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "scope": "Loopback only; real TCP/HTTP and separate real TLS; no GitHub service requests",
+  "passed": true,
+  "source_git_revision": "481cbbfaab29abeea8ef5e54505e1776db02e36f",
+  "source_matches_git_head": true,
+  "network": {
+    "cycles": 600,
+    "counts": {
+      "success": 100,
+      "close-body": 100,
+      "deadline-headers": 100,
+      "http-error": 100,
+      "redirect": 100,
+      "proxy": 100
+    },
+    "tls": "stand-in; default verified context and hostname asserted",
+    "shutdown_wakeup_disabled_cycles": 300,
+    "seconds": 28.47789492999982,
+    "baseline": {
+      "threads": 1,
+      "python_bytes": 0,
+      "python_peak_bytes": 0,
+      "fds": 4,
+      "rss_kib": 64664
+    },
+    "final": {
+      "threads": 1,
+      "python_bytes": 20479,
+      "python_peak_bytes": 423581,
+      "fds": 4,
+      "rss_kib": 67168
+    },
+    "checkpoints": [
+      {
+        "cycles": 100,
+        "threads": 1,
+        "python_bytes": 10604,
+        "python_peak_bytes": 405553,
+        "fds": 4,
+        "rss_kib": 66256
+      },
+      {
+        "cycles": 200,
+        "threads": 1,
+        "python_bytes": 15443,
+        "python_peak_bytes": 405553,
+        "fds": 4,
+        "rss_kib": 66512
+      },
+      {
+        "cycles": 300,
+        "threads": 1,
+        "python_bytes": 15807,
+        "python_peak_bytes": 418972,
+        "fds": 4,
+        "rss_kib": 66976
+      },
+      {
+        "cycles": 400,
+        "threads": 1,
+        "python_bytes": 17218,
+        "python_peak_bytes": 418972,
+        "fds": 4,
+        "rss_kib": 67092
+      },
+      {
+        "cycles": 500,
+        "threads": 1,
+        "python_bytes": 18767,
+        "python_peak_bytes": 418972,
+        "fds": 4,
+        "rss_kib": 67096
+      },
+      {
+        "cycles": 600,
+        "threads": 1,
+        "python_bytes": 18958,
+        "python_peak_bytes": 423581,
+        "fds": 4,
+        "rss_kib": 67168
+      }
+    ],
+    "maximum_close_seconds": 0.10431155600053899
+  },
+  "cache": {
+    "primary_writes": 600,
+    "secondary_attempts": 200,
+    "entries": 128,
+    "disk_bytes": 100321,
+    "memory_bytes": 100321,
+    "secondary_changed_disk": false,
+    "post_close_changed_disk": false
+  },
+  "real_tls": {
+    "cycles": 32,
+    "counts": {
+      "success": 10,
+      "close-body": 10,
+      "deadline-headers": 10,
+      "wrong-host": 1,
+      "untrusted": 1
+    },
+    "tls": "OpenSSL 3.5.9 29 Sep 2026",
+    "shutdown_wakeup_disabled": true,
+    "seconds": 2.4540419909990305,
+    "wrong_hostname_rejected_before_http": true,
+    "untrusted_certificate_rejected_before_http": true,
+    "certificates_and_private_keys": "ephemeral; removed at probe exit",
+    "final": {
+      "threads": 1,
+      "python_bytes": null,
+      "python_peak_bytes": null,
+      "fds": 4,
+      "rss_kib": 68156
+    }
+  },
+  "total_seconds": 32.101702081999974
+}

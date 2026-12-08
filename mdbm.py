@@ -140,6 +140,7 @@ MAX_PARSE_CACHE_CHARS = 8 * 1024 * 1024
 SEARCH_CHUNK_CHARS = 64 * 1024
 MAX_PREVIEW_ROWS = 300000
 MAX_PARSE_TOKENS = 500000
+MAX_PARSE_LINES = 500000
 NAME_RE = re.compile(r'^[a-z][a-z0-9_.-]{0,63}$')
 COLOUR_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
 BIDI = frozenset('\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069')
@@ -2700,6 +2701,9 @@ def _process_alive(pid: Any) -> bool:
     return True
 
 
+SESSION_BYTES = 1024 * 1024
+PERSISTED_NAVIGATION_BYTES = 16 * 1024
+PERSISTED_FILTER_BYTES = 1024
 RECOVERY_MANIFEST_BYTES = 16 * 1024 * 1024
 RECOVERY_PAGE_SIZE = 24
 RECOVERY_METADATA_CACHE_BYTES = 4 * 1024 * 1024
@@ -2970,7 +2974,7 @@ class StateStore:
         if p.is_symlink() or getattr(p,'is_junction',lambda:False)(): raise MDBMError('State files must not be links')
         return p
 
-    def read(self, name: str, max_bytes: int = 1024*1024) -> Any:
+    def read(self, name: str, max_bytes: int = SESSION_BYTES) -> Any:
         if not self.enabled: return None
         try:
             p=self._path(name)
@@ -2996,7 +3000,10 @@ class StateStore:
                 with contextlib.suppress(OSError): tmp.unlink()
 
     def _write_json(self, name: str, value: Any) -> None:
-        self._write_bytes(name,json.dumps(value,ensure_ascii=True,separators=(',',':')).encode('utf-8'))
+        encoded=json.dumps(value,ensure_ascii=True,separators=(',',':')).encode('utf-8')
+        if name=='session.json' and len(encoded)>SESSION_BYTES:
+            raise MDBMError('Session metadata exceeds its size limit; previous session retained.')
+        self._write_bytes(name,encoded)
 
     def write(self, name: str, value: Any) -> None:
         if not self.enabled: return
@@ -3758,7 +3765,8 @@ def bare_url_text(value: str) -> str:
 
 
 class _MarkdownBudgetExceeded(Exception):
-    pass
+    def __init__(self, resource: str = 'token'):
+        super().__init__(f'Preview {resource} budget reached; source remains editable.')
 
 
 class _MarkdownTokenBudget:
@@ -3841,8 +3849,20 @@ class MarkdownEngine:
         later postprocessing would combine them into one text token.
         """
         budget=_MarkdownTokenBudget(MAX_PARSE_TOKENS,cancelled)
+        # Refuse newline-heavy input before the normalizer allocates its
+        # replacement stream. CRLF is one logical newline, as in CommonMark.
+        if text and text.count('\n')+text.count('\r')-text.count('\r\n')+1>MAX_PARSE_LINES:
+            raise _MarkdownBudgetExceeded('source line')
+        indexed_lines=0
         def blocks(source: str, parser: MarkdownIt, env: Any, tokens: list[Any]) -> Any:
+            nonlocal indexed_lines
             if not source: return None
+            budget.check_cancelled()
+            # The parser builds five per-line index lists before emitting its
+            # first token. A small newline-only file can otherwise bypass the
+            # token limit while allocating millions of integer/list entries.
+            indexed_lines+=source.count('\n')+1
+            if indexed_lines>MAX_PARSE_LINES: raise _MarkdownBudgetExceeded('source line')
             state=_BudgetedMarkdownBlock(source,parser,env,tokens,budget=budget)
             parser.block.tokenize(state,state.line,state.lineMax)
             return state.tokens
@@ -3948,9 +3968,9 @@ class MarkdownEngine:
                 {'alt':['paragraph','reference','blockquote','list']})
             md.inline.ruler.before('text','mdbm-checkpoint',checkpoint)
         try: tokens=self.bounded_tokens(md,text,cancelled)
-        except _MarkdownBudgetExceeded:
+        except _MarkdownBudgetExceeded as exc:
             if cancelled and cancelled(): raise CancelledWork()
-            message='Preview token budget reached; source remains editable.'
+            message=str(exc)
             return ParsedMarkdown(generation,(PreviewBlock('diagnostic',0,1,(Span(message,'diagnostic'),)),),(),(message,))
         if cancelled and cancelled(): raise CancelledWork()
         diagnostics=[]
@@ -6219,6 +6239,38 @@ class Workspace:
             self._startup_documents_fence=None; self._startup_recovery_pending=False
             self.diagnostics.append('Startup documents could not be queued; previous session retained.')
 
+    @staticmethod
+    def _persisted_strings(values: Iterable[str], max_chars: int) -> list[str]:
+        # These are disposable navigation keys, never document source. Keep
+        # each document's own deterministic subset within the encoded budget,
+        # and omit values the session/recovery reader could not restore.
+        candidates=heapq.nsmallest(4096,(value for value in values
+                                        if isinstance(value,str) and len(value)<=max_chars))
+        kept=[]; remaining=PERSISTED_NAVIGATION_BYTES-2  # JSON array brackets.
+        for value in candidates:
+            size=len(json.dumps(value,ensure_ascii=True))+int(bool(kept))
+            if size>remaining: break
+            kept.append(value); remaining-=size
+        return kept
+
+    @classmethod
+    def _navigation_record(cls, memories: Mapping[Tile,TileMemory], collapsed: Iterable[str],
+                           *, expanded: bool = False) -> dict[str,Any]:
+        records={}
+        for tile,memory in memories.items():
+            value=memory.filter[:1024]
+            if len(json.dumps(value,ensure_ascii=True))>PERSISTED_FILTER_BYTES:
+                low,high=0,len(value)
+                while low<high:
+                    middle=(low+high+1)//2
+                    if len(json.dumps(value[:middle],ensure_ascii=True))<=PERSISTED_FILTER_BYTES: low=middle
+                    else: high=middle-1
+                value=value[:low]
+            record={'scroll':memory.scroll,'scroll_x':memory.scroll_x,'row':memory.row,'filter':value}
+            if expanded: record['expanded']=cls._persisted_strings(memory.expanded,4096)
+            records[tile.value]=record
+        return {'memories':records,'contents_collapsed':cls._persisted_strings(collapsed,256)}
+
     def _document_session_record(self, state: OpenDocumentState) -> dict[str,Any]:
         return {'id':state.id,'path':str(state.doc.path) if state.doc.path else None,
                 'placeholder':state.placeholder and state.doc.generation==0 and state.doc.path is None,
@@ -6226,12 +6278,7 @@ class Workspace:
                 'github_location':{key:getattr(state.github,key) for key in
                                    ('owner','repo','ref','path','directory')} if state.github else None,
                 'cursor':state.doc.cursor,'anchor':state.doc.anchor,
-                'memories':{t.value:{'scroll':state.memories[t].scroll,
-                                     'scroll_x':state.memories[t].scroll_x,
-                                     'row':state.memories[t].row,
-                                     'filter':state.memories[t].filter}
-                            for t in (Tile.EDIT,Tile.VIEW,Tile.CONTENTS)},
-                'contents_collapsed':sorted(state.contents_collapsed)[:4096]}
+                **self._navigation_record(state.memories,state.contents_collapsed)}
 
     def session_data(self) -> dict[str,Any]:
         self._sync_active_state()
@@ -6246,9 +6293,7 @@ class Workspace:
                 'appearance_preferences':copy.deepcopy(self._appearance_preview or self._appearance_preferences()),
                 'layout':self._layout_record(self._persistent_layout()),
                 'workspace_presets':{name:self._layout_record(layout) for name,layout in self.custom_workspaces.items()},
-                'memories':{t.value:{'scroll':m.scroll,'scroll_x':m.scroll_x,'row':m.row,'filter':m.filter,
-                                     'expanded':sorted(m.expanded)[:4096]} for t,m in self.memories.items()},
-                'contents_collapsed':sorted(self.contents_collapsed)[:4096]}
+                **self._navigation_record(self.memories,self.contents_collapsed,expanded=True)}
 
     def persist_session(self) -> None:
         if self._closing and not self._shutting_down: return
@@ -6273,12 +6318,7 @@ class Workspace:
                 'text':doc.text,'digest':doc.digest,'baseline':doc._baseline,
                 'fingerprint':dataclasses.asdict(doc.fingerprint) if doc.fingerprint else None,
                 'cursor':doc.cursor,'anchor':doc.anchor,'newline':doc.newline,'bom':doc.bom,
-                'memories':{t.value:{'scroll':state.memories[t].scroll,
-                                     'scroll_x':state.memories[t].scroll_x,
-                                     'row':state.memories[t].row,
-                                     'filter':state.memories[t].filter}
-                            for t in (Tile.EDIT,Tile.VIEW,Tile.CONTENTS)},
-                'contents_collapsed':sorted(state.contents_collapsed)[:4096]}
+                **self._navigation_record(state.memories,state.contents_collapsed)}
 
     def recovery_data(self) -> dict[str,Any] | None:
         self._sync_active_state()
@@ -6914,7 +6954,9 @@ class Workspace:
         except (MDBMError,OSError,ValueError) as exc:
             self.status(str(exc),True)
             if command.startswith('file.save'): self.emit('save-failure')
-        if old_doc is not self.doc or self.doc.generation!=before:
+        # Binding another document already restores its independent viewport
+        # and completed preview. Only an edit to this model invalidates them.
+        if old_doc is self.doc and self.doc.generation!=before:
             self.requested_parse=None
             if self.doc.dirty!=self._dirty_known: self.emit('dirty-change'); self._dirty_known=self.doc.dirty
             self.ensure_caret_visible()
@@ -8261,6 +8303,7 @@ class Workspace:
                 else:
                     for i in range(memory.row-1,-1,-1):
                         if rows[i].level<h.level: memory.row=i; break
+        if direction in ('left','right'): self.ensure_row_visible(tile,len(rows))
 
     def ensure_row_visible(self, tile: Tile, count: int) -> None:
         memory=self.memories[tile]; rect=self.geometry.contents.get(tile) if self.geometry else None
