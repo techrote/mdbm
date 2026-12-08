@@ -14,6 +14,12 @@ Palette values are `#rrggbb` or a reference to another palette entry. Ramps have
 
 Host semantic roles include background, text, muted, border, title, accent, code, heading, link, quote, table, diagnostic, tree, gutter and status. States are focused, active, previous, hover, pressed, selected, disabled, dirty, caution, destructive, busy, success, warning and error. Selection, cursor, focused outline, menus and confirmations always receive a host-safe protected treatment regardless of styling.
 
+Footnotes expose `footnote-ref`, `footnote-heading`, and `footnote-marker` styles.
+Their defaults inherit `link`, `heading`, and `accent`, respectively, so existing
+themes retain their appearance. A theme can override these roles independently
+using the ordinary style schema; they receive the same high-contrast treatment
+as other document content.
+
 High contrast forces the host content roles, including syntax tokens, onto a
 black background, removes dimming, and retains a theme foreground only when its
 resolved/quantized sRGB contrast reaches 7:1. Otherwise the foreground becomes

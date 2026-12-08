@@ -7,6 +7,20 @@ import mdbm as m
 pytestmark=pytest.mark.skipif(os.name!='nt',reason='Native Windows pseudoconsole integration')
 
 
+def test_windows_pseudoconsole_owns_all_standard_streams(tmp_path):
+    from windows_conpty import WindowsTerminal
+    probe=('import sys; '
+           'print("CONPTY_TTY",sys.stdin.isatty(),sys.stdout.isatty(),sys.stderr.isatty(),flush=True); '
+           'print("CONPTY_STDERR",file=sys.stderr,flush=True); '
+           'value=sys.stdin.readline().strip(); print("CONPTY_INPUT",value,flush=True)')
+    with WindowsTerminal([sys.executable,'-c',probe],cwd=tmp_path) as terminal:
+        terminal.expect_screen('CONPTY_TTY True True True')
+        terminal.expect_screen('CONPTY_STDERR')
+        terminal.send('round-trip\r')
+        terminal.expect_screen('CONPTY_INPUT round-trip')
+        assert terminal.wait()==0
+
+
 def launch(tmp_path, content='alpha beta\n'):
     from windows_conpty import WindowsTerminal
     target=tmp_path/'note.md'; target.write_text(content,encoding='utf-8')
@@ -28,6 +42,9 @@ def test_windows_terminal_unicode_edit_save_resize_and_clean_exit(tmp_path):
         terminal.send('\x13')  # Ctrl+S
         terminal.expect_screen('Saved')
         terminal.resize(80,24)
+        # pyte clips the top six rows on shrink. Seeing the ribbon again
+        # requires an application redraw; editor text alone can survive resize.
+        terminal.expect_screen(' MDBM  File  Edit  Tile ')
         terminal.expect_screen('café 雪 alpha beta')
         terminal.send('\x11')  # Ctrl+Q
         assert terminal.wait()==0

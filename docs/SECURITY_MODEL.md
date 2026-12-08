@@ -24,6 +24,17 @@ its resulting byte and character sizes before allocating the replacement text.
 Rejected edits leave text and undo/redo history intact. A previously oversized
 buffer can still be reduced, including after restoring older recovery data.
 
+Editor cell geometry retains at most 64 line/display-mode maps per document,
+with at most 8192 sparse checkpoints per map and 32768 checkpoints across the
+document. Source offsets and display columns use paired 32-bit arrays (at most
+256 KiB of logical array data per document, excluding Python metadata and
+allocator overhead). Checkpoints compact when necessary and hold no copied
+source lines. Edits retain only unchanged prefixes and unaffected lines.
+Glyph caches accept clusters of at most 64 source code points; longer clusters
+still use the same display policy but bypass global caching. A first visit to
+a distant unindexed column, or revisiting evicted geometry, still requires
+scanning that source prefix.
+
 Recovery v3 accepts at most 32 documents, each within the configured UTF-8
 source-byte limit, and a manifest at most 16 MiB. The pool accounts for both
 manifests and content blobs, with a limit of

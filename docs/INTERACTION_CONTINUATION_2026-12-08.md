@@ -20,6 +20,81 @@ or otherwise positioning the caret, finding/selecting text, and nonvertical
 movement now clear that preference, so a later Up/Down does not jump back to a
 column from an unrelated earlier movement.
 
+## Unicode line geometry
+
+The follow-up probe isolated the remaining repeated scans for CJK, combining
+marks, ZWJ replacement clusters and tabs. A single caret movement plus an 80×24
+headless frame at the end of a 500,000-column line could take multiple seconds,
+because painting, caret visibility and status columns each revisited the
+hidden prefix.
+
+The document now builds sparse source-offset/display-column checkpoints as
+needed. Painting, pointer hits, preferred-column movement and status/caret
+positions reuse those checkpoints. Checkpoint boundaries are complete
+graphemes, and their recorded display columns preserve tab stops. Printable
+ASCII retains its direct path. The first distant query still scans the
+unindexed prefix; subsequent queries begin close to their target. Widths and
+source offsets remain exact under MDBM's existing rendering policy, including
+partial-grapheme source positions created by literal search results.
+
+There are at most 64 cached line/display-mode maps per document, 8192 points
+per map and 32768 points across all maps. Paired 32-bit arrays use at most
+256 KiB of logical checkpoint data per document, excluding Python metadata
+and allocator overhead. A map doubles its checkpoint interval when it fills;
+the document evicts least-recently-used maps when the total budget fills.
+The maps do not retain copies of source lines. Cached short glyph conversion
+avoids repeatedly sanitizing the same clusters; clusters longer than 64 code
+points bypass global caches so an entry-count limit cannot retain enormous
+combining strings.
+
+An edit invalidates from a checkpoint strictly before its source position,
+so insertion can safely join the preceding grapheme. Earlier checkpoints and
+unaffected lines survive; line splits/merges re-key later rows. Undo and redo
+use the same path, while a rejected encoded-byte-budget edit leaves geometry
+unchanged. Full-buffer string allocation, line-index updates, dirty hashing,
+Markdown parsing and first-time far-column indexing retain their existing
+size-dependent costs.
+
+`tests/test_unicode_line_geometry.py` compares independent uncached Unicode
+rendering and hit-test oracles, every source-prefix column, half-cell rounding,
+compacted boundaries, edit/undo/redo sequences, mode/tab changes and actual
+editor rasters. Cases include CJK, combining marks, ZWJ, regional indicators,
+Indic conjuncts, Prepend characters, control replacements and tabs. Operation
+counts prove that warm interaction and end edits do not scan the hidden prefix;
+twelve visible long lines also retain one another's checkpoints. Existing
+golden outputs are unchanged by this work. These checks qualify composed cells,
+not a physical terminal's font or Unicode width interpretation.
+
+The retained same-process comparison uses integration base `df865fa`
+(SHA-256 `a4f59013c4801571015723de633ea7aa030da0ca0bf312df1c513febeb770d2e`)
+and candidate SHA-256
+`5d05712507e4d4206bea9c8b36c4e28984cec7657009ff112814fc38fcbde381`.
+Runtime order alternated by case, with no competing tests from this worktree.
+Three warm samples were collected for each pattern/size on Linux,
+Python 3.12.16. At 500,000 display columns:
+
+| Source pattern | Previous input/frame median | Checkpoint input/frame median | First frame with uncached geometry |
+| --- | ---: | ---: | ---: |
+| CJK, 250,000 source characters | 2139.626 ms | 3.151 ms | 326.764 ms |
+| Combining marks, 1,000,000 characters | 5236.720 ms | 6.754 ms | 655.737 ms |
+| ZWJ replacements, 1,500,000 characters | 5614.731 ms | 5.280 ms | 710.748 ms |
+| Tabs, 250,000 characters | 1967.763 ms | 3.157 ms | 341.766 ms |
+
+Warm input/frame includes Left, caret-visibility adjustment and complete
+80×24 cell composition. Pointer samples were below 0.2 ms in these cases.
+One combining-character insertion plus frame per case took 4.105–94.400 ms;
+the 94.400 ms combining-text sample is retained rather than treating warm
+navigation timing as an edit-latency promise. Source copying, encoding and
+hashing remain separate costs. These large-line cases retained 7816–15632
+bytes of checkpoint arrays each, below the global per-document budget.
+
+The first-frame column is a cold *line-geometry* measurement, not process
+startup: global short-glyph caches can already be warm from an earlier case.
+The shared host also shows substantial timing variation in baseline samples.
+The JSON retains every sample, 100,000-column cases and pointer/edit timings.
+Reproduce with `python tests/measure_unicode_lines.py --compare <earlier-mdbm.py>`;
+see `docs/verification/unicode-lines-alternating-2026-12-08.json`.
+
 ## Heading navigation
 
 Heading identifiers now reserve generated suffixes as well as literal names.
@@ -166,9 +241,10 @@ their exact sources independently of later integration changes.
 
 Five samples were measured per operation/size on Linux, Python 3.12.16. These
 are diagnostic measurements in a shared execution environment, not a timing
-gate, physical-terminal latency, Windows qualification or a guarantee for
-non-ASCII long lines. Unicode/tabs retain the conservative full scan. Source
-edits still rebuild the compact line index and require fresh Markdown parsing.
+gate, physical-terminal latency, Windows qualification or measurements of
+non-ASCII long lines. The later Unicode checkpoint probe is described above.
+Source edits still rebuild the compact line index and require fresh Markdown
+parsing.
 
 ## Regression coverage
 

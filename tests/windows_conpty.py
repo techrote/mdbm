@@ -85,6 +85,11 @@ class WindowsTerminal:
             self._ok(self.api.UpdateProcThreadAttribute(attributes,0,0x00020016,self.console,
                                                        C.sizeof(W.HANDLE),None,None))
             startup=STARTUPINFOEX(); startup.StartupInfo.cb=C.sizeof(startup)
+            # Explicit NULL standard handles let the attached pseudoconsole
+            # supply them. Without this flag Windows can duplicate pytest's
+            # redirected streams despite bInheritHandles=False.
+            # https://github.com/microsoft/terminal/issues/11276
+            startup.StartupInfo.dwFlags=0x00000100  # STARTF_USESTDHANDLES
             startup.lpAttributeList=C.cast(attributes,C.c_void_p)
             environment={**os.environ,'TERM':'xterm-256color',**(env or {})}
             block=C.create_unicode_buffer('\0'.join(f'{key}={value}' for key,value in
@@ -122,9 +127,17 @@ class WindowsTerminal:
                 text=decoder.decode(buffer.raw[:count.value])
                 with self.condition:
                     self.transcript=(self.transcript+text)[-1024*1024:]
-                    self.stream.feed(text); self.condition.notify_all()
+                    if self.reader_error is None:
+                        try: self.stream.feed(text)
+                        except BaseException as exc:
+                            # The screen model may reject a terminal sequence.
+                            # Continue draining so ClosePseudoConsole cannot
+                            # block on a full output pipe during failed tests.
+                            self.reader_error=exc
+                    self.condition.notify_all()
         except BaseException as exc:
-            self.reader_error=exc
+            with self.condition:
+                if self.reader_error is None: self.reader_error=exc
         finally:
             with self.condition:
                 self.reader_done=True; self.condition.notify_all()
@@ -139,6 +152,9 @@ class WindowsTerminal:
         with self.condition:
             while True:
                 visible='\n'.join(self.screen.display)
+                if self.reader_error is not None:
+                    raise AssertionError(f'ConPTY reader failed: {self.reader_error!r}\n{visible}\n'
+                                         f'Raw tail: {self.transcript[-2000:]!r}') from self.reader_error
                 if (text in visible)==present: return
                 remaining=deadline-time.monotonic()
                 if remaining<=0 or self.reader_done:

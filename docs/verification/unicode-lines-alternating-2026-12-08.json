@@ -1,0 +1,339 @@
+{
+  "schema": "mdbm-unicode-line-responsiveness/1.0",
+  "python": "3.12.16",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "measurement": "One source line; caret and viewport at its end; cold composed 80x24 frame, warm left-arrow+ensure-visible+frame, pointer hits, and one combining insertion+frame. Case order alternates between runtimes; shared-host timings, no native terminal. Checkpoint array bytes exclude Python metadata and allocator overhead.",
+  "samples_per_warm_case": 3,
+  "runtimes": {
+    "baseline": {
+      "source_sha256": "a4f59013c4801571015723de633ea7aa030da0ca0bf312df1c513febeb770d2e",
+      "cases": {
+        "CJK-100000": {
+          "source_characters": 50000,
+          "display_columns": 100000,
+          "move_to_end_ms": 13.721426,
+          "first_frame_ms": 345.289577,
+          "left_input_frame_ms": [
+            406.820707,
+            381.814258,
+            401.990533
+          ],
+          "left_input_frame_median_ms": 401.990533,
+          "pointer_ms": [
+            86.713623,
+            91.001293,
+            82.098149
+          ],
+          "combining_insert_frame_ms": 395.432997,
+          "retained_checkpoint_points": 0,
+          "retained_checkpoint_array_bytes": 0
+        },
+        "combining-100000": {
+          "source_characters": 200000,
+          "display_columns": 100000,
+          "move_to_end_ms": 34.996344,
+          "first_frame_ms": 746.173032,
+          "left_input_frame_ms": [
+            1699.396965,
+            1100.442211,
+            1591.902927
+          ],
+          "left_input_frame_median_ms": 1591.902927,
+          "pointer_ms": [
+            288.888542,
+            296.36122,
+            278.768837
+          ],
+          "combining_insert_frame_ms": 1008.378985,
+          "retained_checkpoint_points": 0,
+          "retained_checkpoint_array_bytes": 0
+        },
+        "ZWJ-100000": {
+          "source_characters": 300000,
+          "display_columns": 100000,
+          "move_to_end_ms": 33.350414,
+          "first_frame_ms": 975.690801,
+          "left_input_frame_ms": [
+            1019.133426,
+            980.519935,
+            967.322845
+          ],
+          "left_input_frame_median_ms": 980.519935,
+          "pointer_ms": [
+            222.550465,
+            232.750043,
+            242.512877
+          ],
+          "combining_insert_frame_ms": 1030.828081,
+          "retained_checkpoint_points": 0,
+          "retained_checkpoint_array_bytes": 0
+        },
+        "tabs-100000": {
+          "source_characters": 50000,
+          "display_columns": 100000,
+          "move_to_end_ms": 0.005799,
+          "first_frame_ms": 249.39046,
+          "left_input_frame_ms": [
+            472.305372,
+            309.17962,
+            321.925419
+          ],
+          "left_input_frame_median_ms": 321.925419,
+          "pointer_ms": [
+            126.877243,
+            123.188648,
+            115.984571
+          ],
+          "combining_insert_frame_ms": 385.556132,
+          "retained_checkpoint_points": 0,
+          "retained_checkpoint_array_bytes": 0
+        },
+        "CJK-500000": {
+          "source_characters": 250000,
+          "display_columns": 500000,
+          "move_to_end_ms": 130.429631,
+          "first_frame_ms": 1460.211989,
+          "left_input_frame_ms": [
+            2341.361517,
+            1951.092926,
+            2139.625512
+          ],
+          "left_input_frame_median_ms": 2139.625512,
+          "pointer_ms": [
+            462.231223,
+            524.175887,
+            493.454307
+          ],
+          "combining_insert_frame_ms": 1997.464983,
+          "retained_checkpoint_points": 0,
+          "retained_checkpoint_array_bytes": 0
+        },
+        "combining-500000": {
+          "source_characters": 1000000,
+          "display_columns": 500000,
+          "move_to_end_ms": 170.8694,
+          "first_frame_ms": 3292.969031,
+          "left_input_frame_ms": [
+            4830.251692,
+            5236.72043,
+            5484.733402
+          ],
+          "left_input_frame_median_ms": 5236.72043,
+          "pointer_ms": [
+            1156.656893,
+            1105.71389,
+            1316.246855
+          ],
+          "combining_insert_frame_ms": 5073.862089,
+          "retained_checkpoint_points": 0,
+          "retained_checkpoint_array_bytes": 0
+        },
+        "ZWJ-500000": {
+          "source_characters": 1500000,
+          "display_columns": 500000,
+          "move_to_end_ms": 183.442084,
+          "first_frame_ms": 4110.266362,
+          "left_input_frame_ms": [
+            5614.730786,
+            7572.020455,
+            4824.923201
+          ],
+          "left_input_frame_median_ms": 5614.730786,
+          "pointer_ms": [
+            1096.803403,
+            1174.733792,
+            1624.188968
+          ],
+          "combining_insert_frame_ms": 5046.693044,
+          "retained_checkpoint_points": 0,
+          "retained_checkpoint_array_bytes": 0
+        },
+        "tabs-500000": {
+          "source_characters": 250000,
+          "display_columns": 500000,
+          "move_to_end_ms": 0.007432,
+          "first_frame_ms": 1097.668912,
+          "left_input_frame_ms": [
+            2050.833906,
+            1967.762758,
+            1438.766681
+          ],
+          "left_input_frame_median_ms": 1967.762758,
+          "pointer_ms": [
+            480.044991,
+            511.06751,
+            483.642307
+          ],
+          "combining_insert_frame_ms": 1587.05229,
+          "retained_checkpoint_points": 0,
+          "retained_checkpoint_array_bytes": 0
+        }
+      }
+    },
+    "candidate": {
+      "source_sha256": "5d05712507e4d4206bea9c8b36c4e28984cec7657009ff112814fc38fcbde381",
+      "cases": {
+        "CJK-100000": {
+          "source_characters": 50000,
+          "display_columns": 100000,
+          "move_to_end_ms": 0.010426,
+          "first_frame_ms": 78.261187,
+          "left_input_frame_ms": [
+            3.181816,
+            2.873373,
+            3.000704
+          ],
+          "left_input_frame_median_ms": 3.000704,
+          "pointer_ms": [
+            0.105819,
+            0.125248,
+            0.083866
+          ],
+          "combining_insert_frame_ms": 3.410491,
+          "retained_checkpoint_points": 196,
+          "retained_checkpoint_array_bytes": 1568
+        },
+        "combining-100000": {
+          "source_characters": 200000,
+          "display_columns": 100000,
+          "move_to_end_ms": 0.007581,
+          "first_frame_ms": 184.869257,
+          "left_input_frame_ms": [
+            4.650787,
+            3.454006,
+            3.450481
+          ],
+          "left_input_frame_median_ms": 3.454006,
+          "pointer_ms": [
+            0.179449,
+            0.171558,
+            0.168484
+          ],
+          "combining_insert_frame_ms": 4.319608,
+          "retained_checkpoint_points": 391,
+          "retained_checkpoint_array_bytes": 3128
+        },
+        "ZWJ-100000": {
+          "source_characters": 300000,
+          "display_columns": 100000,
+          "move_to_end_ms": 0.009675,
+          "first_frame_ms": 155.283731,
+          "left_input_frame_ms": [
+            3.666305,
+            3.322648,
+            3.354836
+          ],
+          "left_input_frame_median_ms": 3.354836,
+          "pointer_ms": [
+            0.196315,
+            0.177026,
+            0.175895
+          ],
+          "combining_insert_frame_ms": 5.4782,
+          "retained_checkpoint_points": 391,
+          "retained_checkpoint_array_bytes": 3128
+        },
+        "tabs-100000": {
+          "source_characters": 50000,
+          "display_columns": 100000,
+          "move_to_end_ms": 0.0067,
+          "first_frame_ms": 62.945593,
+          "left_input_frame_ms": [
+            3.35684,
+            2.918601,
+            3.573345
+          ],
+          "left_input_frame_median_ms": 3.35684,
+          "pointer_ms": [
+            0.092579,
+            0.07942,
+            0.078598
+          ],
+          "combining_insert_frame_ms": 3.128016,
+          "retained_checkpoint_points": 196,
+          "retained_checkpoint_array_bytes": 1568
+        },
+        "CJK-500000": {
+          "source_characters": 250000,
+          "display_columns": 500000,
+          "move_to_end_ms": 0.007391,
+          "first_frame_ms": 326.764431,
+          "left_input_frame_ms": [
+            3.79618,
+            3.150859,
+            3.085641
+          ],
+          "left_input_frame_median_ms": 3.150859,
+          "pointer_ms": [
+            0.150427,
+            0.142915,
+            0.163306
+          ],
+          "combining_insert_frame_ms": 4.149301,
+          "retained_checkpoint_points": 977,
+          "retained_checkpoint_array_bytes": 7816
+        },
+        "combining-500000": {
+          "source_characters": 1000000,
+          "display_columns": 500000,
+          "move_to_end_ms": 0.008202,
+          "first_frame_ms": 655.737424,
+          "left_input_frame_ms": [
+            6.753538,
+            6.869823,
+            5.199892
+          ],
+          "left_input_frame_median_ms": 6.753538,
+          "pointer_ms": [
+            0.184507,
+            0.042965,
+            0.046
+          ],
+          "combining_insert_frame_ms": 94.399822,
+          "retained_checkpoint_points": 1954,
+          "retained_checkpoint_array_bytes": 15632
+        },
+        "ZWJ-500000": {
+          "source_characters": 1500000,
+          "display_columns": 500000,
+          "move_to_end_ms": 0.011948,
+          "first_frame_ms": 710.748297,
+          "left_input_frame_ms": [
+            5.280455,
+            4.688714,
+            5.443581
+          ],
+          "left_input_frame_median_ms": 5.280455,
+          "pointer_ms": [
+            0.061332,
+            0.042424,
+            0.040822
+          ],
+          "combining_insert_frame_ms": 19.751148,
+          "retained_checkpoint_points": 1954,
+          "retained_checkpoint_array_bytes": 15632
+        },
+        "tabs-500000": {
+          "source_characters": 250000,
+          "display_columns": 500000,
+          "move_to_end_ms": 0.007591,
+          "first_frame_ms": 341.76611,
+          "left_input_frame_ms": [
+            3.389227,
+            3.157348,
+            3.147133
+          ],
+          "left_input_frame_median_ms": 3.157348,
+          "pointer_ms": [
+            0.142244,
+            0.134643,
+            0.136105
+          ],
+          "combining_insert_frame_ms": 4.104874,
+          "retained_checkpoint_points": 977,
+          "retained_checkpoint_array_bytes": 7816
+        }
+      }
+    }
+  }
+}

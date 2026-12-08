@@ -126,6 +126,10 @@ MAX_UNDO_STEPS = 512
 MAX_OPEN_DOCUMENTS = 32
 MAX_DOCUMENT_MATCHES = 200
 MAX_PARSE_CACHE_DOCUMENTS = 4
+MAX_LINE_GEOMETRIES = 64
+MAX_LINE_CHECKPOINTS = 8192
+MAX_DOCUMENT_CHECKPOINTS = 32768
+LINE_CHECKPOINT_STRIDE = 256
 MAX_PARSE_CACHE_CHARS = 8 * 1024 * 1024
 SEARCH_CHUNK_CHARS = 64 * 1024
 MAX_PREVIEW_ROWS = 300000
@@ -309,34 +313,44 @@ def unsafe_codepoint(ch: str, allow_layout: bool = False) -> bool:
 
 
 @functools.lru_cache(maxsize=32768)
-def glyph_width(glyph: str) -> int:
+def _short_glyph_width(glyph: str) -> int:
     return wcswidth(glyph)
 
 
+def glyph_width(glyph: str) -> int:
+    # A single adversarial grapheme can contain megabytes of combining marks.
+    # Entry-count limits alone must not retain those strings in a global LRU.
+    return _short_glyph_width(glyph) if len(glyph)<=64 else wcswidth(glyph)
+
+
+@functools.lru_cache(maxsize=8192)
+def _render_glyph(g: str, ascii_only: bool) -> tuple[str,int]:
+    if (any(unsafe_codepoint(c) for c in g) or '\u200d' in g or '\u200c' in g
+            or any(0x1f1e6 <= ord(c) <= 0x1f1ff for c in g)):
+        return ('?' if ascii_only else '�'),1
+    if ascii_only and any(ord(c)>126 for c in g): return '?',1
+    width=glyph_width(g)
+    if width==0:
+        shown='?' if ascii_only else '◌'+g
+        return shown,max(1,glyph_width(shown))
+    if width<0 or width>2: return ('?' if ascii_only else '�'),1
+    return g,width
+
+
 def display_units(text: str, ascii_only: bool = False, tab_size: int = 4,
-                  column: int = 0) -> Iterator[DisplayUnit]:
+                  column: int = 0, *, start: int = 0, end: int | None = None,
+                  origin: int = 0) -> Iterator[DisplayUnit]:
     """Source offsets survive replacement, tab expansion and grapheme grouping."""
-    for match in GRAPHEMES.finditer(text):
+    for match in GRAPHEMES.finditer(text,start,len(text) if end is None else end):
         g = match.group()
         if g == '\t':
             width = tab_size - column % tab_size
             shown = ' ' * width
-        elif (any(unsafe_codepoint(c) for c in g) or '\u200d' in g or '\u200c' in g
-              or any(0x1f1e6 <= ord(c) <= 0x1f1ff for c in g)):
-            # PTK's character transport cannot promise a consistent ZWJ/flag width.
-            shown, width = ('?' if ascii_only else '�'), 1
-        elif ascii_only and any(ord(c) > 126 for c in g):
-            shown, width = '?', 1
         else:
-            width = glyph_width(g)
-            if width == 0:
-                shown = ('?' if ascii_only else '◌' + g)
-                width = max(1, glyph_width(shown))
-            elif width < 0 or width > 2:
-                shown, width = ('?' if ascii_only else '�'), 1
-            else:
-                shown = g
-        yield DisplayUnit(shown, match.start(), match.end(), width)
+            # PTK's replacement policy is unchanged, including ZWJ/flags.
+            render=_render_glyph if len(g)<=64 else _render_glyph.__wrapped__
+            shown,width=render(g,ascii_only)
+        yield DisplayUnit(shown, match.start()-origin, match.end()-origin, width)
         column += width
 
 
@@ -860,6 +874,9 @@ BASE_STYLES = {
     'keyword':{'fg':'@palette.accent','bold':True},
     'string':{'fg':'@palette.heading'}, 'number':{'fg':'@palette.code'},
     'comment':{'fg':'@palette.muted','italic':True},
+    'footnote-ref':{'extends':'link'},
+    'footnote-heading':{'extends':'heading'},
+    'footnote-marker':{'extends':'accent'},
 }
 FALLBACKS = {'ascii':{'glyph':'.'},'monochrome':{},'narrow':{},'reduced_motion':{}}
 MINIMAL_THEME: dict[str,Any] = {
@@ -1856,12 +1873,50 @@ class LoadedFile:
     mixed_newlines: bool = False
 
 
+@dataclass(slots=True)
+class LineGeometry:
+    """Sparse, bounded source/cell checkpoints; never a second source copy."""
+    offsets: array = field(default_factory=lambda:array('I',[0]))
+    columns: array = field(default_factory=lambda:array('I',[0]))
+    stride: int = LINE_CHECKPOINT_STRIDE
+    scanned_offset: int = 0
+    scanned_column: int = 0
+    scanned_units: int = 0
+    source_ascii: bool | None = None
+    simple_ascii: bool | None = None
+
+    def advance(self, unit: DisplayUnit) -> None:
+        self.scanned_offset=unit.end; self.scanned_column+=unit.width
+        self.scanned_units+=1
+        if self.scanned_units%self.stride==0:
+            self.offsets.append(self.scanned_offset); self.columns.append(self.scanned_column)
+            if len(self.offsets)>MAX_LINE_CHECKPOINTS:
+                self.offsets=self.offsets[::2]; self.columns=self.columns[::2]
+                self.stride*=2
+
+    def truncate(self, offset: int) -> None:
+        # An insertion can join the preceding grapheme (combining marks,
+        # regional indicators, Indic conjuncts). Retain only a checkpoint
+        # strictly before the edit, then resegment the affected suffix.
+        index=max(0,bisect.bisect_left(self.offsets,offset)-1)
+        del self.offsets[index+1:]; del self.columns[index+1:]
+        self.scanned_offset=self.offsets[index]; self.scanned_column=self.columns[index]
+        self.scanned_units=index*self.stride
+        self.source_ascii=self.simple_ascii=None
+
+
 class DocumentModel:
-    def __init__(self, text: str = '', path: Path | None = None):
+    def __init__(self, text: str = '', path: Path | None = None,
+                 *, cancelled: Callable[[],bool] | None = None):
+        if cancelled is not None and cancelled(): raise CancelledWork()
         self.text=text; self.path=path; self.cursor=0; self.anchor: int | None=None
         self.generation=0; self.last_edit=time.monotonic(); self.goal_column: int | None=None
         self.newline='\n'; self.bom=False; self.fingerprint: Fingerprint | None=None
-        self._line_starts=array('I',[0]); self._reindex()
+        self._line_geometries: collections.OrderedDict[tuple[int,bool,int],LineGeometry]=collections.OrderedDict()
+        self._geometry_source=self.text
+        self._line_starts=array('I',[0])
+        if cancelled is None: self._reindex()
+        else: self._reindex(cancelled)
         self._baseline=self._hash(); self._hash_generation=0; self._current_hash=self._baseline
         self.undo_stack: collections.deque[EditDelta]=collections.deque()
         self.redo_stack: collections.deque[EditDelta]=collections.deque()
@@ -1893,18 +1948,31 @@ class DocumentModel:
         if fingerprint is not None: self.fingerprint=fingerprint
 
     @classmethod
-    def loaded(cls, loaded: LoadedFile) -> DocumentModel:
-        doc=cls(loaded.text,loaded.path); doc.fingerprint=loaded.fingerprint
+    def loaded(cls, loaded: LoadedFile, *, cancelled: Callable[[],bool] | None = None) -> DocumentModel:
+        doc=(cls(loaded.text,loaded.path) if cancelled is None else
+             cls(loaded.text,loaded.path,cancelled=cancelled))
+        doc.fingerprint=loaded.fingerprint
         doc.newline=loaded.newline; doc.bom=loaded.bom
         if loaded.mixed_newlines:
             doc.diagnostics.append('Mixed line endings: saving normalizes them to the dominant convention.')
-        unsafe=sum(1 for ch in loaded.text if unsafe_codepoint(ch,True))
+        unsafe=0
+        for start in range(0,len(loaded.text),65536):
+            if cancelled is not None and cancelled(): raise CancelledWork()
+            unsafe+=sum(1 for ch in loaded.text[start:start+65536] if unsafe_codepoint(ch,True))
         if unsafe:
             doc.diagnostics.append(f'{unsafe} unsafe source control characters are visibly replaced, not deleted.')
         return doc
 
-    def _reindex(self) -> None:
-        self._line_starts=array('I',[0]); self._line_starts.extend(m.end() for m in re.finditer('\n',self.text))
+    def _reindex(self, cancelled: Callable[[],bool] | None = None) -> None:
+        self._line_geometries.clear(); self._geometry_source=self.text
+        self._line_starts=array('I',[0])
+        if cancelled is None:
+            self._line_starts.extend(m.end() for m in re.finditer('\n',self.text))
+            return
+        for start in range(0,len(self.text),65536):
+            if cancelled(): raise CancelledWork()
+            self._line_starts.extend(start+match.end()
+                                    for match in re.finditer('\n',self.text[start:start+65536]))
 
     @property
     def line_count(self) -> int:
@@ -1918,9 +1986,96 @@ class DocumentModel:
 
     def line(self, row: int) -> str:
         if row<0 or row>=self.line_count: return ''
-        start=self._line_starts[row]
-        end=self._line_starts[row+1]-1 if row+1<self.line_count else len(self.text)
-        return self.text[start:end]
+        return self.text[self._line_starts[row]:self.line_end(row)]
+
+    def line_end(self, row: int) -> int:
+        return self._line_starts[row+1]-1 if row+1<self.line_count else len(self.text)
+
+    def _geometry(self, row: int, ascii_only: bool, tab_size: int) -> LineGeometry:
+        # Text normally changes only through _replace. A direct replacement
+        # by a caller must not reuse geometry belonging to another string.
+        if self._geometry_source is not self.text:
+            self._line_geometries.clear(); self._geometry_source=self.text
+        key=(row,ascii_only,tab_size)
+        item=self._line_geometries.get(key)
+        if item is None:
+            item=LineGeometry(); self._line_geometries[key]=item
+        self._line_geometries.move_to_end(key)
+        if item.source_ascii is None:
+            line=self.line(row)
+            item.source_ascii=line.isascii()
+            item.simple_ascii=item.source_ascii and line.isprintable()
+        self._trim_geometries()
+        return item
+
+    def _trim_geometries(self) -> None:
+        points=sum(len(value.offsets) for value in self._line_geometries.values())
+        while (len(self._line_geometries)>MAX_LINE_GEOMETRIES
+                or points>MAX_DOCUMENT_CHECKPOINTS and len(self._line_geometries)>1):
+            _,old=self._line_geometries.popitem(last=False); points-=len(old.offsets)
+
+    def _index_geometry(self, row: int, ascii_only: bool, tab_size: int,
+                        *, offset: int | None = None, column: int | None = None) -> LineGeometry:
+        item=self._geometry(row,ascii_only,tab_size)
+        if item.simple_ascii: return item
+        if (offset is not None and offset<=item.scanned_offset
+                or column is not None and column<=item.scanned_column): return item
+        start=self.line_start(row)
+        for unit in display_units(self.text,ascii_only,tab_size,item.scanned_column,
+                                  start=start+item.scanned_offset,end=self.line_end(row),origin=start):
+            item.advance(unit)
+            if (offset is not None and item.scanned_offset>=offset
+                    or column is not None and item.scanned_column>=column): break
+        # Bound all lines and display modes together, in addition to each
+        # individual map. Retain the just-used entry even during eviction.
+        self._trim_geometries()
+        return item
+
+    def column_of(self, row: int, offset: int, ascii_only: bool = False, tab_size: int = 4) -> int:
+        start=self.line_start(row); offset=max(0,min(self.line_end(row)-start,offset))
+        item=self._index_geometry(row,ascii_only,tab_size,offset=offset)
+        if item.simple_ascii: return offset
+        index=bisect.bisect_right(item.offsets,offset)-1
+        column=item.columns[index]
+        # End at the requested source position so callers with a partial
+        # grapheme (for example a literal search result) retain prefix-width
+        # semantics. Ordinary carets are snapped to whole graphemes.
+        return column+sum(unit.width for unit in display_units(self.text,ascii_only,tab_size,column,
+                          start=start+item.offsets[index],end=start+offset,origin=start))
+
+    def cell_offset(self, row: int, column: int, ascii_only: bool = False, tab_size: int = 4) -> int:
+        start=self.line_start(row); end=self.line_end(row)
+        item=self._index_geometry(row,ascii_only,tab_size,column=column)
+        if item.simple_ascii: return max(0,min(end-start,int(column+.5)))
+        index=max(0,bisect.bisect_right(item.columns,column)-1); x=item.columns[index]
+        for unit in display_units(self.text,ascii_only,tab_size,x,
+                                  start=start+item.offsets[index],end=end,origin=start):
+            if column<x+unit.width:
+                return unit.start if column-x<unit.width/2 else unit.end
+            x+=unit.width
+        return end-start
+
+    def line_view(self, row: int, column: int, width: int, ascii_only: bool = False,
+                  tab_size: int = 4) -> tuple[int,Iterator[DisplayUnit]]:
+        """Begin near the visible column, retaining original source offsets."""
+        start=self.line_start(row); end=self.line_end(row)
+        item=self._index_geometry(row,ascii_only,tab_size,column=column)
+        if item.simple_ascii:
+            visible=min(end-start,max(0,column))
+            units=(DisplayUnit(ch,visible+i,visible+i+1,1)
+                   for i,ch in enumerate(self.text[start+visible:min(end,start+visible+width)]))
+            return visible,units
+        index=max(0,bisect.bisect_right(item.columns,column)-1); x=item.columns[index]
+        return x,display_units(self.text,ascii_only,tab_size,x,
+                               start=start+item.offsets[index],end=end,origin=start)
+
+    def _source_checkpoint(self, row: int, offset: int, *, strict: bool = False) -> int:
+        best=0
+        for (cached_row,_,_),item in self._line_geometries.items():
+            if cached_row!=row: continue
+            index=(bisect.bisect_left if strict else bisect.bisect_right)(item.offsets,offset)-1
+            if index>=0: best=max(best,item.offsets[index])
+        return best
 
     @property
     def selection(self) -> tuple[int,int] | None:
@@ -1946,7 +2101,17 @@ class DocumentModel:
         source_bytes=self._utf8_bytes-len(deleted.encode('utf-8'))+len(inserted.encode('utf-8'))
         newlines=self.line_count-1-deleted.count('\n')+inserted.count('\n')
         self._check_edit_budget(len(self.text)-(end-start)+len(inserted),source_bytes,newlines)
+        if self._geometry_source is not self.text: self._line_geometries.clear()
+        first,last=self.row_of(start),self.row_of(end)
+        row_shift=inserted.count('\n')-(last-first)
+        geometries: collections.OrderedDict[tuple[int,bool,int],LineGeometry]=collections.OrderedDict()
+        for (row,ascii_only,tab_size),item in self._line_geometries.items():
+            if row==first: item.truncate(start-self.line_start(first))
+            elif first<row<=last: continue
+            geometries[(row+row_shift if row>last else row,ascii_only,tab_size)]=item
+        self._line_geometries=geometries
         self.text=self.text[:start]+inserted+self.text[end:]; self._utf8_bytes=source_bytes
+        self._geometry_source=self.text
         # An O(lines) compact integer index, not a list of copied source lines.
         lo=bisect.bisect_right(self._line_starts,start)
         hi=bisect.bisect_right(self._line_starts,end)
@@ -2012,34 +2177,36 @@ class DocumentModel:
         return True
 
     def boundary(self, direction: int) -> int:
-        row=self.row_of(); start=self.line_start(row); line=self.line(row); column=self.cursor-start
+        row=self.row_of(); start=self.line_start(row); end=self.line_end(row); column=self.cursor-start
         # ASCII source lines have one code point per grapheme (newlines are
         # excluded by line()). Do not enumerate a million hidden graphemes to
         # move the caret by one character. Tabs/controls remain single source
         # graphemes even though their display width may differ.
-        if line.isascii():
+        if self._geometry(row,False,4).source_ascii:
             return max(0,self.cursor-1) if direction<0 else min(len(self.text),self.cursor+1)
         if direction<0:
             if column==0: return max(0,self.cursor-1)
-            previous=0
-            for m in GRAPHEMES.finditer(line):
-                if m.end()>=column: return start+m.start()
+            previous=start
+            checkpoint=self._source_checkpoint(row,column,strict=True)
+            for m in GRAPHEMES.finditer(self.text,start+checkpoint,end):
+                if m.end()>=self.cursor: return m.start()
                 previous=m.end()
-            return start+previous
-        if column>=len(line): return min(len(self.text),self.cursor+1)
-        for m in GRAPHEMES.finditer(line):
-            if m.end()>column: return start+m.end()
+            return previous
+        if self.cursor>=end: return min(len(self.text),self.cursor+1)
+        checkpoint=self._source_checkpoint(row,column)
+        for m in GRAPHEMES.finditer(self.text,start+checkpoint,end):
+            if m.end()>self.cursor: return m.end()
         return min(len(self.text),self.cursor+1)
 
     def move_to(self, position: int, selecting: bool = False) -> None:
         position=max(0,min(len(self.text),int(position)))
         row=self.row_of(position); start=self.line_start(row); offset=position-start
-        line=self.line(row)
-        if offset and not line.isascii():
-            for match in GRAPHEMES.finditer(line):
-                if match.start()<offset<match.end():
-                    position=start+match.start(); break
-                if match.start()>=offset: break
+        if offset and position<self.line_end(row) and not self._geometry(row,False,4).source_ascii:
+            checkpoint=self._source_checkpoint(row,offset)
+            for match in GRAPHEMES.finditer(self.text,start+checkpoint,self.line_end(row)):
+                if match.start()<position<match.end():
+                    position=match.start(); break
+                if match.start()>=position: break
         if selecting:
             if self.anchor is None: self.anchor=self.cursor
         else: self.anchor=None
@@ -2047,7 +2214,7 @@ class DocumentModel:
 
     def move(self, direction: str, selecting: bool = False, ascii_only: bool = False,
              tab_size: int = 4, page: int = 10) -> None:
-        row=self.row_of(); start=self.line_start(row); line=self.line(row)
+        row=self.row_of(); start=self.line_start(row)
         if not selecting and self.selection and direction in ('left','right'):
             self.cursor=self.selection[0 if direction=='left' else 1]; self.anchor=None
             self.goal_column=None; return
@@ -2056,12 +2223,12 @@ class DocumentModel:
         if direction in ('left','right'):
             target=self.boundary(-1 if direction=='left' else 1); self.goal_column=None
         elif direction in ('up','down','pageup','pagedown'):
-            goal=self.goal_column if self.goal_column is not None else width_of(line[:self.cursor-start],ascii_only,tab_size)
+            goal=self.goal_column if self.goal_column is not None else self.column_of(row,self.cursor-start,ascii_only,tab_size)
             delta={'up':-1,'down':1,'pageup':-page,'pagedown':page}[direction]
             rr=max(0,min(self.line_count-1,row+delta))
-            target=self.line_start(rr)+cell_to_offset(self.line(rr),goal,ascii_only,tab_size)
+            target=self.line_start(rr)+self.cell_offset(rr,goal,ascii_only,tab_size)
         elif direction=='home': target=start; self.goal_column=None
-        elif direction=='end': target=start+len(line); self.goal_column=None
+        elif direction=='end': target=self.line_end(row); self.goal_column=None
         elif direction=='top': target=0
         elif direction=='bottom': target=len(self.text)
         elif direction=='word-right':
@@ -2140,7 +2307,8 @@ class SafeFiles:
             raise PathError('Resolved path escapes the workspace root.')
         return p
 
-    def raw_read(self, path: Path) -> tuple[bytes,Fingerprint]:
+    def raw_read(self, path: Path, *, cancelled: Callable[[],bool] | None = None) -> tuple[bytes,Fingerprint]:
+        if cancelled is not None and cancelled(): raise CancelledWork()
         path=self.resolve(path)
         flags=os.O_RDONLY | getattr(os,'O_BINARY',0) | getattr(os,'O_NOFOLLOW',0)
         # FIFO open can block indefinitely before the regular-file fstat check.
@@ -2153,7 +2321,15 @@ class SafeFiles:
                 st=os.fstat(f.fileno())
                 if not stat.S_ISREG(st.st_mode): raise PathError('Only regular files can be opened.')
                 if st.st_size>self.max_bytes: raise PathError('File exceeds the configured size limit.')
-                raw=f.read(self.max_bytes+1)
+                if cancelled is None: raw=f.read(self.max_bytes+1)
+                else:
+                    chunks=[]; size=0
+                    while size<=self.max_bytes:
+                        if cancelled(): raise CancelledWork()
+                        chunk=f.read(min(65536,self.max_bytes+1-size))
+                        if not chunk: break
+                        chunks.append(chunk); size+=len(chunk)
+                    raw=b''.join(chunks); chunks.clear()
                 after=os.fstat(f.fileno())
             if len(raw)>self.max_bytes: raise PathError('File exceeds the configured size limit.')
             if (st.st_mtime_ns,st.st_size)!=(after.st_mtime_ns,after.st_size):
@@ -2168,8 +2344,10 @@ class SafeFiles:
         if not p.exists(): return None
         return self.raw_read(p)[1]
 
-    def load(self, path: str | Path) -> LoadedFile:
-        p=self.resolve(path); raw,fp=self.raw_read(p)
+    def load(self, path: str | Path, *, cancelled: Callable[[],bool] | None = None) -> LoadedFile:
+        p=self.resolve(path)
+        raw,fp=self.raw_read(p) if cancelled is None else self.raw_read(p,cancelled=cancelled)
+        if cancelled is not None and cancelled(): raise CancelledWork()
         try:
             bom=raw.startswith(codecs.BOM_UTF8)
             text=raw.decode('utf-8-sig' if bom else 'utf-8')
@@ -3304,6 +3482,7 @@ class PreviewBlock:
     anchor: str = ''
     cells: tuple[tuple[Span,...],...] = ()
     table_id: int = -1
+    aliases: tuple[str,...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -3385,7 +3564,8 @@ class MarkdownEngine:
         return md
 
     @staticmethod
-    def inline(children: Sequence[Any], default_role: str = 'text', fallback_notes: bool = False) -> tuple[Span,...]:
+    def inline(children: Sequence[Any], default_role: str = 'text', fallback_notes: bool = False,
+               note_targets: Mapping[str,str] | None = None) -> tuple[Span,...]:
         spans: list[Span]=[]; bold=italic=strike=0; links: list[str]=[]
         for token in children:
             typ=token.type
@@ -3406,7 +3586,7 @@ class MarkdownEngine:
             elif typ=='hardbreak': value='\n'
             elif typ=='image': value='[image: '+(token.content or 'no description')+']'; role='muted'; link=''
             elif typ=='footnote_ref':
-                ident_=int((token.meta or {}).get('id',0)); value=f'[{ident_+1}]'; role='link'; link=f'#fn-{ident_+1}'
+                ident_=int((token.meta or {}).get('id',0)); value=f'[{ident_+1}]'; role='footnote-ref'; link=f'#fn-{ident_+1}'
             elif typ=='footnote_anchor': continue
             elif typ=='html_inline' and value.startswith('<input'):
                 value='[x] ' if 'checked' in value else '[ ] '
@@ -3417,14 +3597,17 @@ class MarkdownEngine:
                 matches=[]
                 for m in BARE_URL.finditer(value):
                     url=m.group().rstrip('.,;:!?)')
-                    if url: matches.append((m.start(),m.start()+len(url),url,url))
+                    if url: matches.append((m.start(),m.start()+len(url),url,url,False))
                 if fallback_notes:
-                    matches.extend((m.start(),m.end(),'['+m[1]+']','#fn-'+heading_slug(m[1])) for m in FOOTNOTE_TEXT.finditer(value))
+                    matches.extend((m.start(),m.end(),'['+m[1]+']',
+                                    '#'+(note_targets[m[1]] if note_targets is not None else 'fn-'+heading_slug(m[1])),True)
+                                   for m in FOOTNOTE_TEXT.finditer(value)
+                                   if note_targets is None or m[1] in note_targets)
                 pos=0
-                for start,end,label,href in sorted(matches):
+                for start,end,label,href,is_note in sorted(matches):
                     if start<pos: continue
                     append_span(spans,replace(base,text=value[pos:start]))
-                    append_span(spans,replace(base,text=label,role='link',link=href)); pos=end
+                    append_span(spans,replace(base,text=label,role='footnote-ref' if is_note else 'link',link=href)); pos=end
                 append_span(spans,replace(base,text=value[pos:]))
             else: append_span(spans,base)
         return tuple(spans)
@@ -3453,7 +3636,11 @@ class MarkdownEngine:
         diagnostics=[]
         if len(tokens)>MAX_PARSE_TOKENS:
             tokens=tokens[:MAX_PARSE_TOKENS]; diagnostics.append('Preview token budget reached; source remains editable.')
-        source_lines=text.splitlines()
+        source_line_count=text.count('\n')+1
+        # The release parser already supplies exact source ranges for notes.
+        # A raw definition scan can mistake fenced code or Unicode separators
+        # for real Markdown lines; it is only needed by the bootstrap fallback.
+        source_lines=text.split('\n') if not HAVE_MDIT_PLUGINS else []
         notes: dict[str,tuple[int,int,str]]={}
         note_re=re.compile(r'^ {0,3}\[\^([^\]]+)\]:\s*(.*)$')
         for i,line in enumerate(source_lines):
@@ -3465,19 +3652,21 @@ class MarkdownEngine:
                     content.append(source_lines[end].lstrip()); end+=1
                 notes[m[1]]=(i,end,' '.join(content))
         note_lines={line for a,b,_ in notes.values() for line in range(a,b)}
+        fallback_targets={label:f'fn-{index+1}' for index,label in enumerate(notes)}
         blocks: list[PreviewBlock]=[]; headings: list[Heading]=[]; slug_counts: dict[str,int]={}
         used_slugs: set[str]=set()
         current_range=(0,1); heading_level=0; quote_depth=0
         lists: list[list[Any]]=[]; prefix=''; table_id=-1; in_table=False; table_header=False
         table_cells: list[tuple[Span,...]]=[]; table_row_start=0; table_row_end=1
-        footnote_anchor=''; footnote_range: tuple[int,int] | None=None
+        footnote_anchor=''
         skip_definition=False
         for token_index,token in enumerate(tokens):
             if token_index%256==0 and cancelled and cancelled(): raise CancelledWork()
+            first_new_block=len(blocks)
             typ=token.type
             if token.map:
                 current_range=(token.map[0],max(token.map[0]+1,token.map[1]))
-            start,end=footnote_range or current_range
+            start,end=current_range
             if typ=='heading_open': heading_level=int(token.tag[1:])
             elif typ=='heading_close': heading_level=0
             elif typ=='blockquote_open': quote_depth+=1
@@ -3502,21 +3691,18 @@ class MarkdownEngine:
                 blocks.append(PreviewBlock('table-header' if table_header else 'table',table_row_start,table_row_end,
                                            (),cells=tuple(table_cells),table_id=table_id))
             elif typ=='footnote_block_open':
-                blocks.append(PreviewBlock('heading',max(0,len(source_lines)-1),len(source_lines),
-                                           (Span('Footnotes','heading',bold=True),),'footnotes'))
+                blocks.append(PreviewBlock('footnote-heading',max(0,source_line_count-1),source_line_count,
+                                           (Span('Footnotes','footnote-heading',bold=True),),'footnotes'))
             elif typ=='footnote_open':
-                meta=token.meta or {}; nid=int(meta.get('id',0)); label=str(meta.get('label',''))
+                meta=token.meta or {}; nid=int(meta.get('id',0))
                 footnote_anchor=f'fn-{nid+1}'
-                if label in notes: footnote_range=notes[label][:2]
-                elif nid<len(notes): footnote_range=list(notes.values())[nid][:2]
-                else: footnote_range=(max(0,len(source_lines)-1),len(source_lines))
                 prefix=f'[{nid+1}] '
-            elif typ=='footnote_close': footnote_anchor=''; footnote_range=None; prefix=''
+            elif typ=='footnote_close': footnote_anchor=''; prefix=''
             elif typ=='inline':
                 if not HAVE_MDIT_PLUGINS and start in note_lines:
                     continue
                 role='heading' if heading_level else 'quote' if quote_depth else 'text'
-                spans=self.inline(token.children or [],role,not HAVE_MDIT_PLUGINS)
+                spans=self.inline(token.children or [],role,not HAVE_MDIT_PLUGINS,fallback_targets)
                 if in_table:
                     table_cells.append(spans); continue
                 if not HAVE_MDIT_PLUGINS and prefix:
@@ -3524,8 +3710,8 @@ class MarkdownEngine:
                     pass
                 title=''.join(s.text for s in spans).strip() if heading_level else ''
                 leading=('│ '*quote_depth)+prefix
-                if leading: spans=(Span(leading,'quote' if quote_depth else 'accent'),)+spans
-                anchor=footnote_anchor
+                if leading: spans=(Span(leading,'quote' if quote_depth else 'footnote-marker' if footnote_anchor else 'accent'),)+spans
+                anchor=''
                 kind='heading' if heading_level else 'quote' if quote_depth else 'list' if lists else 'paragraph'
                 if heading_level:
                     slug=heading_slug(title)
@@ -3539,7 +3725,7 @@ class MarkdownEngine:
                     slug_counts[slug]=count+1; used_slugs.add(anchor)
                     headings.append(Heading(title,heading_level,start,anchor))
                 blocks.append(PreviewBlock(kind,start,end,spans,anchor))
-                prefix=''; footnote_anchor=''
+                prefix=''
             elif typ in ('fence','code_block'):
                 language=(token.info.split() or ['text'])[0]
                 try: lexer=get_lexer_by_name(language,stripnl=False,ensurenl=False)
@@ -3564,13 +3750,47 @@ class MarkdownEngine:
                 if typ=='fence': blocks.append(PreviewBlock('code-label',max(start,end-1),end,(Span('└','muted'),)))
             elif typ=='hr': blocks.append(PreviewBlock('rule',start,end,(Span('─'*24,'border'),)))
             elif typ=='html_block': blocks.append(PreviewBlock('paragraph',start,end,(Span(token.content),)))
+            if footnote_anchor and len(blocks)>first_new_block:
+                first=blocks[first_new_block]
+                blocks[first_new_block]=replace(first,aliases=first.aliases+(footnote_anchor,))
+                footnote_anchor=''; prefix=''
         if not HAVE_MDIT_PLUGINS and notes:
-            blocks.append(PreviewBlock('heading',min(v[0] for v in notes.values()),len(source_lines),
-                                       (Span('Footnotes','heading',bold=True),),'footnotes'))
+            blocks.append(PreviewBlock('footnote-heading',min(v[0] for v in notes.values()),source_line_count,
+                                       (Span('Footnotes','footnote-heading',bold=True),),'footnotes'))
             for label,(start,end,body) in notes.items():
                 parsed=md.parseInline(body)
-                spans=self.inline(parsed[0].children or [],fallback_notes=True) if parsed else (Span(body),)
-                blocks.append(PreviewBlock('footnote',start,end,(Span('['+label+'] ','accent'),)+spans,'fn-'+heading_slug(label)))
+                spans=self.inline(parsed[0].children or [],fallback_notes=True,note_targets=fallback_targets) if parsed else (Span(body),)
+                blocks.append(PreviewBlock('footnote',start,end,(Span('['+label+'] ','footnote-marker'),)+spans,
+                                           aliases=(fallback_targets[label],)))
+        # Authored headings retain their natural IDs. Generated note targets
+        # occupy distinct names, and only semantic note references are remapped;
+        # an authored link to #fn-1 still refers to the authored fn-1 heading.
+        generated={}; occupied=set(used_slugs)
+        for index,block in enumerate(blocks):
+            if index%256==0 and cancelled and cancelled(): raise CancelledWork()
+            targets=((block.anchor,) if block.kind=='footnote-heading' else ())+block.aliases
+            for target in targets:
+                if target in generated: continue
+                candidate=target; suffix=1
+                while candidate in occupied:
+                    candidate=f'{target}-{suffix}'; suffix+=1
+                generated[target]=candidate; occupied.add(candidate)
+        if generated:
+            def remap(spans: Sequence[Span]) -> tuple[Span,...]:
+                result=[]
+                for index,span in enumerate(spans):
+                    if index%256==0 and cancelled and cancelled(): raise CancelledWork()
+                    result.append(replace(span,link='#'+generated[span.link[1:]])
+                                  if span.role=='footnote-ref' and span.link[1:] in generated else span)
+                return tuple(result)
+            adjusted=[]
+            for index,block in enumerate(blocks):
+                if index%64==0 and cancelled and cancelled(): raise CancelledWork()
+                adjusted.append(replace(block,spans=remap(block.spans),
+                    cells=tuple(remap(cell) for cell in block.cells),
+                    anchor=generated[block.anchor] if block.kind=='footnote-heading' else block.anchor,
+                    aliases=tuple(generated[target] for target in block.aliases)))
+            blocks=adjusted
         if not blocks: blocks.append(PreviewBlock('empty',0,1,(Span('Nothing to preview yet. Start writing in Edit.','muted'),)))
         return ParsedMarkdown(generation,tuple(blocks),tuple(headings),tuple(diagnostics))
 
@@ -3659,10 +3879,11 @@ def make_preview_layout(parsed: ParsedMarkdown, width: int, ascii_only: bool = F
         if cancelled and cancelled(): raise CancelledWork()
         if len(rows)>=construction_limit:
             break
-        if rows and block.kind in ('heading','paragraph','quote','footnote') and previous_kind not in ('list','code-label'):
+        if rows and block.kind in ('heading','footnote-heading','paragraph','quote','footnote') and previous_kind not in ('list','code-label'):
             rows.append(PreviewRow((),block.start,block.end,bi))
         source.setdefault(block.start,len(rows))
         if block.anchor: anchors[block.anchor]=len(rows)
+        for alias in block.aliases: anchors[alias]=len(rows)
         if block.cells and width>=4*len(block.cells)+1:
             widths=table_widths[block.table_id]
             cell_rows=[wrap_spans(cell,widths[i],ascii_only,max_rows=max(0,construction_limit-len(rows)),cancelled=cancelled) for i,cell in enumerate(block.cells)]
@@ -5052,7 +5273,7 @@ class Workspace:
     def __init__(self, config: Config | None = None, path: Path | None = None,
                  theme_id: str | None = None, safe_theme: bool = False,
                  restore: bool = True, persist: bool = True,
-                 defer_recovery: bool = False):
+                 defer_recovery: bool = False, defer_documents: bool = False):
         self.config=config or load_config()
         self.diagnostics=list(self.config.diagnostics)
         self.store=StateStore(self.config.path('application','state_directory')) if persist else None
@@ -5101,7 +5322,23 @@ class Workspace:
         self.documents: list[OpenDocumentState]=[]; self.active_document_id=''
         restored_id: str | None=None
         active=path if path is not None and not path.is_dir() else None
-        if active is not None:
+        startup_documents: dict[str,Any] | None=None
+        if defer_documents:
+            if active is not None:
+                ident=uuid.uuid4().hex
+                startup_documents={'schema':'mdbm-session/2.0','documents':[{'id':ident,'path':str(active)}],
+                                   'active_document':ident}
+            elif path is None and saved.get('schema')=='mdbm-session/2.0':
+                startup_documents=saved
+            elif path is None and isinstance(saved.get('active_file'),str):
+                ident=uuid.uuid4().hex
+                startup_documents={'schema':'mdbm-session/2.0','documents':[{
+                    'id':ident,'path':saved['active_file'],'cursor':saved.get('cursor'),
+                    'anchor':saved.get('anchor')}],'active_document':ident}
+                active=Path(saved['active_file'])
+        if startup_documents is not None:
+            pass  # The first frame uses a placeholder while the disk worker prepares documents.
+        elif active is not None:
             try:
                 active=self.files.resolve(active)
                 doc=DocumentModel.loaded(self.files.load(active)) if active.exists() else DocumentModel('',active)
@@ -5169,10 +5406,21 @@ class Workspace:
         self._startup_recovery_cancel: Any=None
         self._startup_recovery_fence: tuple[Any,...] | None=None
         self._recovery_reads: dict[str,tuple[Overlay,StateStore | None,SafeFiles,Any]]={}
+        self._startup_documents_plan=startup_documents
+        self._startup_documents_filter_active=active is not None
+        self._startup_documents_cancel: Any=None
+        self._startup_documents_fence: tuple[Any,...] | None=None
+        self._startup_session_context=self._session_document_context() if startup_documents is not None else None
+        self._startup_session_record=saved if startup_documents is not None and saved else None
+        self._startup_session_preferences: dict[str,Any] | None=None
         self.script_runner: ScriptRunner | None=None; self.script_task: asyncio.Task | None=None
         self._register_commands()
+        if startup_documents is not None:
+            self._startup_session_preferences=self._session_preferences(self.session_data())
+            self._startup_documents_fence=self._startup_recovery_context()
+            self.notice='Preparing saved documents… · You can start new work while they load.'
         if restore and self.store and self.config.get('session','restore'):
-            if defer_recovery:
+            if defer_recovery or startup_documents is not None:
                 # Interactive startup paints the workspace before potentially
                 # scanning many retained archives. Headless callers keep the
                 # deterministic synchronous constructor contract.
@@ -5263,11 +5511,18 @@ class Workspace:
         if isinstance(collapsed,list) and len(collapsed)<=4096:
             state.contents_collapsed={v for v in collapsed if isinstance(v,str) and len(v)<=256}
 
-    def _restore_session_documents(self, saved: Mapping[str,Any]) -> str | None:
+    @staticmethod
+    def _prepare_session_documents(saved: Mapping[str,Any], files: SafeFiles, github: GitHubClient,
+                                   cancelled: Callable[[],bool] | None = None
+                                   ) -> tuple[list[tuple[str,DocumentModel,Mapping[str,Any],GitHubLocation | None]],str | None,list[str]]:
+        """Prepare saved buffers using captured sources, without touching live UI state."""
         records=saved.get('documents',[])
-        if not isinstance(records,list) or len(records)>MAX_OPEN_DOCUMENTS: return None
+        plans=[]; diagnostics=[]
+        if not isinstance(records,list) or len(records)>MAX_OPEN_DOCUMENTS:
+            return plans,None,['Saved session document list is invalid; previous session retained.']
         used_ids:set[str]=set(); used_paths:set[str]=set()
         for record in records:
+            if cancelled is not None and cancelled(): raise CancelledWork()
             if not isinstance(record,dict): continue
             g_H: GitHubLocation | None = None
             ident=record.get('id')
@@ -5285,31 +5540,124 @@ class Workspace:
                     else: g_H=parse_github_url(record['github'])
                     if g_H is None or not g_H.ref: continue
                     if g_H.directory:
-                        listing=self.github.cached_directory(g_H,g_H.path)
-                        source=directory_markdown(g_H,listing,self.files.max_bytes) if listing is not None else None
-                    else: source=self.github.cached_document(g_H)
+                        listing=github.cached_directory(g_H,g_H.path)
+                        source=directory_markdown(g_H,listing,files.max_bytes) if listing is not None else None
+                    else: source=github.cached_document(g_H)
                     doc=DocumentModel(source if source is not None else
-                                      '# GitHub document not cached\n\nPress F5 to fetch this read-only document.\n')
+                                      '# GitHub document not cached\n\nPress F5 to fetch this read-only document.\n',
+                                      cancelled=cancelled)
                     doc.readonly=True
                 elif path is None:
-                    doc=DocumentModel()
+                    doc=DocumentModel(cancelled=cancelled)
                 elif isinstance(path,str) and len(path)<=4096:
-                    target=self.files.resolve(path)
-                    key=self._path_key(target)
+                    target=files.resolve(path)
+                    key=Workspace._path_key(target)
                     if key in used_paths: continue
                     used_paths.add(key)
-                    doc=DocumentModel.loaded(self.files.load(target)) if target.exists() else DocumentModel('',target)
+                    if target.exists():
+                        loaded=files.load(target) if cancelled is None else files.load(target,cancelled=cancelled)
+                        doc=DocumentModel.loaded(loaded,cancelled=cancelled)
+                    else: doc=DocumentModel('',target,cancelled=cancelled)
                 else: continue
             except (OSError,PathError,ConflictError,GitHubError) as exc:
-                self.diagnostics.append('Session document not opened: '+display_text(exc)); continue
+                diagnostics.append('Session document not opened: '+display_text(exc)); continue
             for key in ('cursor','anchor'):
                 value=record.get(key)
                 if type(value) is int: setattr(doc,key,max(0,min(len(doc.text),value)))
-            state=self._make_document_state(doc,ident,record)
-            state.github=g_H
-            self.documents.append(state); used_ids.add(state.id)
+            plans.append((ident,doc,record,g_H)); used_ids.add(ident)
         active=saved.get('active_document')
-        return active if isinstance(active,str) and self._state_by_id(active) else (self.documents[0].id if self.documents else None)
+        active=active if isinstance(active,str) and active in used_ids else (plans[0][0] if plans else None)
+        return plans,active,diagnostics
+
+    def _install_session_documents(self, prepared: tuple[Any,...]) -> str | None:
+        plans,active,diagnostics=prepared
+        self.diagnostics.extend(diagnostics)
+        for ident,doc,record,github in plans:
+            state=self._make_document_state(doc,ident,record); state.github=github
+            self.documents.append(state)
+        return active
+
+    def _restore_session_documents(self, saved: Mapping[str,Any]) -> str | None:
+        return self._install_session_documents(self._prepare_session_documents(saved,self.files,self.github))
+
+    def _session_document_context(self) -> tuple[Any,...]:
+        return (self.store,self.files,self.active_document_id,
+                tuple((state.id,state.doc,state.doc.generation,state.doc.path,state.github)
+                      for state in self.documents))
+
+    def _session_publication_allowed(self) -> bool:
+        # An unedited startup placeholder is not a replacement for the saved
+        # tab set if loading was cancelled, failed or interrupted by Quit.
+        if self._startup_session_context is None: return True
+        if self._startup_session_context==self._session_document_context(): return False
+        self._startup_session_context=None
+        return True
+
+    @staticmethod
+    def _session_preferences(record: Mapping[str,Any]) -> dict[str,Any]:
+        return {key:record[key] for key in ('theme','appearance_preferences','layout','workspace_presets')}
+
+    def _session_write_data(self) -> dict[str,Any] | None:
+        record=self.session_data()
+        if self._session_publication_allowed(): return record
+        preferences=self._session_preferences(record)
+        if preferences==self._startup_session_preferences: return None
+        # Committed UI preferences still persist when their dialog cancels a
+        # startup read. Retain the earlier tab/root metadata instead of writing
+        # the untouched temporary page as the user's new document session.
+        retained=dict(self._startup_session_record or record)
+        retained.update(preferences)
+        return retained
+
+    def _cancel_obsolete_startup_documents(self) -> None:
+        if self._startup_documents_cancel is not None and (
+                self._closing or self._shutting_down or
+                self._startup_documents_fence!=self._startup_recovery_context()):
+            self._startup_documents_cancel.set()
+
+    def _start_startup_documents(self) -> None:
+        plan=self._startup_documents_plan
+        if plan is None or self._startup_documents_cancel is not None: return
+        if (self._closing or self._shutting_down or
+                self._startup_documents_fence!=self._startup_recovery_context()):
+            self._startup_documents_plan=None; self._startup_documents_fence=None
+            self._startup_recovery_pending=False
+            return
+        import threading
+        cancelled=threading.Event(); self._startup_documents_cancel=cancelled
+        fence=self._startup_documents_fence; files=self.files; github=self.github
+        def work() -> tuple[Any,...]:
+            if cancelled.is_set(): raise CancelledWork()
+            return self._prepare_session_documents(plan,files,github,cancelled.is_set)
+        def done(prepared: tuple[Any,...] | None, error: Exception | None) -> None:
+            current=(not cancelled.is_set() and not self._closing and not self._shutting_down
+                     and fence==self._startup_recovery_context())
+            self._startup_documents_plan=None; self._startup_documents_cancel=None
+            self._startup_documents_fence=None
+            if not current:
+                self._startup_recovery_pending=False
+                return
+            if error:
+                self.diagnostics.append('Startup documents unavailable: '+display_text(error))
+                self.status('Saved documents could not be loaded; the previous session is retained.',True)
+            else:
+                assert prepared is not None
+                if prepared[0]:
+                    self.documents=[]
+                    ident=self._install_session_documents(prepared)
+                    target=self._state_by_id(ident) or self.documents[0]
+                    self._bind_document_state(target)
+                    self._startup_session_context=None
+                    if self._startup_documents_filter_active: self._startup_recovery_active=target.doc.path
+                    self.status(f'Opened {len(self.documents)} saved document(s).')
+                else:
+                    self.diagnostics.extend(prepared[2])
+                    self.status('Saved documents are unavailable; the previous session is retained.',True)
+            self._start_startup_recovery()
+        if not self.submit_io('startup-documents',work,done):
+            cancelled.set(); self._startup_documents_plan=None; self._startup_documents_cancel=None
+            self._startup_documents_fence=None; self._startup_recovery_pending=False
+            self.diagnostics.append('Startup documents could not be queued; previous session retained.')
 
     def _document_session_record(self, state: OpenDocumentState) -> dict[str,Any]:
         return {'id':state.id,'path':str(state.doc.path) if state.doc.path else None,
@@ -5345,7 +5693,9 @@ class Workspace:
     def persist_session(self) -> None:
         if self._closing and not self._shutting_down: return
         if not self.store or not self.store.owns_lock: return
-        record=self.session_data(); signature=json.dumps(record,sort_keys=True)
+        record=self._session_write_data()
+        if record is None: return
+        signature=json.dumps(record,sort_keys=True)
         if signature==self._session_queued_signature: return
         store=self.store; self._session_serial+=1; serial=self._session_serial
         def done(value: Any, error: Exception | None) -> None:
@@ -5530,6 +5880,7 @@ class Workspace:
             self._startup_recovery_cancel.set()
 
     def _start_startup_recovery(self) -> None:
+        if self._startup_documents_plan is not None or self._startup_documents_cancel is not None: return
         if not self._startup_recovery_pending or self.store is None: return
         self._startup_recovery_pending=False
         if self._closing or self._shutting_down: return
@@ -6517,11 +6868,10 @@ class Workspace:
     def guard_document_dirty(self, state: OpenDocumentState, action: Callable[[],None]) -> None:
         if state.id in self._pending_saves:
             self.status('A save is still in progress for this document; please retry when it finishes.'); return
-        if not state.doc.dirty: action(); return
-        self.activate_document(state.id)
-        label=state.doc.path.name if state.doc.path else 'untitled document'
-        self.confirm('Unsaved changes','Save changes to '+display_text(label)+' before continuing?',
-                     [('Save',lambda:self.save(after=action)),('Discard',action),('Cancel',None)],default=2)
+        # A background conflict can activate another tab above this prompt.
+        # Reuse the identity/revision guard so Save always owns the named
+        # document and an old Discard choice cannot cover newer source text.
+        self.guard_documents([state.id],action)
 
     def guard_dirty(self, action: Callable[[],None]) -> None:
         self.guard_document_dirty(self._active_state(),action)
@@ -6638,9 +6988,13 @@ class Workspace:
         if state.github is not None or doc.readonly:
             raise MDBMError('GitHub documents are read-only. Create a local copy explicitly to edit.')
         if as_new or doc.path is None:
+            files=self.files
             initial=str(doc.path.relative_to(self.files.root)) if doc.path else 'untitled.md'
             def accept(value: str) -> None:
-                target=self.files.resolve(value)
+                if (self._closing or self._shutting_down or self.files is not files
+                        or self._state_by_id(document_id) is not state or state.doc is not doc):
+                    raise MDBMError('The document changed; start Save As again.')
+                target=files.resolve(value)
                 self.perform_save(target,doc.fingerprint if target==doc.path else None,after,document_id)
             self.request_text('Save As',initial,accept,'Path relative to the workspace. Existing files require confirmation.')
         else:
@@ -6740,7 +7094,8 @@ class Workspace:
         if self._save_in_progress():
             self.status('A save is still in progress; please quit again when it finishes.'); return
         self._closing=True
-        store=self.store; session=self.session_data() if store and store.owns_lock else None
+        store=self.store
+        session=self._session_write_data() if store and store.owns_lock else None
         def work() -> None:
             if store:
                 if session is not None: store.write('session.json',session)
@@ -6946,8 +7301,8 @@ class Workspace:
         row=self.doc.row_of()
         if row<memory.scroll: memory.scroll=row
         elif row>=memory.scroll+max(1,height): memory.scroll=max(0,row-max(1,height)+1)
-        line=self.doc.line(row); offset=self.doc.cursor-self.doc.line_start(row)
-        col=width_of(line[:offset],self.config.ascii,self.config.get('input','tab_size'))
+        offset=self.doc.cursor-self.doc.line_start(row)
+        col=self.doc.column_of(row,offset,self.config.ascii,self.config.get('input','tab_size'))
         gutter=min(len(str(self.doc.line_count))+2,max(0,width//3))
         free=max(1,width-gutter)
         if col<memory.scroll_x: memory.scroll_x=col
@@ -7009,8 +7364,8 @@ class Workspace:
     def _register_commands(self) -> None:
         r=self.registry
         r.add('file.new','New document',lambda p:self.new_document(),['c-n'],'File')
-        r.add('file.open','Open file or GitHub URL…',lambda p:self.request_text('Open file / GitHub URL','',self.open_target,'Local path or HTTPS GitHub Markdown URL.'),['c-o'],'File')
-        r.add('file.open_github','Open GitHub Markdown URL…',lambda p:self.request_text('GitHub Markdown URL','',self.open_target,'Public repository, directory or .md file URL.'),[],'File')
+        r.add('file.open','Open file or GitHub URL…',lambda p:self.request_workspace_text('Open file / GitHub URL','',self.open_target,'Local path or HTTPS GitHub Markdown URL.'),['c-o'],'File')
+        r.add('file.open_github','Open GitHub Markdown URL…',lambda p:self.request_workspace_text('GitHub Markdown URL','',self.open_target,'Public repository, directory or .md file URL.'),[],'File')
         r.add('file.arm_drop','Arm next file-path paste',lambda p:self.arm_path_paste(),['f9'],'File')
         r.add('file.save','Save',lambda p:self.save(),['c-s'],'File')
         r.add('file.save_all','Save all changed documents',lambda p:self.save_all(),[],'File')
@@ -7030,7 +7385,7 @@ class Workspace:
               'Navigate','Search open documents → Enter',False)
         r.add('document.activate','Activate document',lambda p:self.activate_document(str(p)),[],'Navigate','Tab strip click',False)
         r.add('file.root','Change workspace root…',lambda p:self.request_text('Workspace root',str(self.files.root),lambda v:self.change_root(Path(v).expanduser())),[],'File')
-        r.add('file.mkdir','New directory…',lambda p:self.request_text('New directory','new-folder',lambda v:(self._require_local_tree(),self.files.mkdir(v),self.refresh_tree())),[],'File')
+        r.add('file.mkdir','New directory…',lambda p:self.request_workspace_text('New directory','new-folder',lambda v:(self._require_local_tree(),self.files.mkdir(v),self.refresh_tree())),[],'File')
         r.add('file.rename','Rename / move selected item…',lambda p:self.rename_selected(),['f2'],'File')
         r.add('file.trash','Trash selected item…',lambda p:self.trash_selected(),[],'File')
         r.add('recovery.inventory','Recovery inventory…',lambda p:self.show_recovery_inventory(
@@ -7044,11 +7399,11 @@ class Workspace:
         r.add('edit.cut','Cut selection',lambda p:self.copy_selection(True),['c-x'],'Edit')
         r.add('edit.paste','Paste application clipboard',lambda p:self.doc.insert(self.clipboard),['c-v'],'Edit')
         r.add('edit.select_all','Select all',lambda p:self.select_all(),['c-a'],'Edit')
-        r.add('edit.find','Find…',lambda p:self.request_text('Find',self.search_term,self.begin_find),['c-f'],'Edit')
+        r.add('edit.find','Find…',lambda p:self.request_document_text('Find',self.search_term,self.begin_find),['c-f'],'Edit')
         r.add('edit.find_next','Find next',lambda p:self.find_next(),['f3'],'Edit')
         r.add('edit.find_previous','Find previous',lambda p:self.find_next(True),['f7'],'Edit')
         r.add('edit.replace','Replace…',lambda p:self.replace_dialog(),['f6','c-r'],'Edit')
-        r.add('edit.goto','Go to line / column…',lambda p:self.request_text('Go to line[:column]',str(self.doc.row_of()+1),self.goto_text),['c-g'],'Navigate')
+        r.add('edit.goto','Go to line / column…',lambda p:self.request_document_text('Go to line[:column]',str(self.doc.row_of()+1),self.goto_text),['c-g'],'Navigate')
         r.add('edit.insert_tab','Insert a tab character',lambda p:self.doc.insert('\t'),[],'Edit')
         r.add('edit.profile','Toggle Standard / Vim profile',lambda p:self.toggle_profile(),[],'Edit')
         r.add('tile.next','Next tile',lambda p:self.focus_next(1),['tab'],'Tile')
@@ -7201,7 +7556,7 @@ class Workspace:
         match=re.fullmatch(r'\s*([1-9][0-9]*)(?:\s*:\s*([1-9][0-9]*))?\s*',value)
         if not match: raise MDBMError('Use line or line:column, counting from 1.')
         row=max(0,min(self.doc.line_count-1,int(match[1])-1)); column=int(match[2] or 1)-1
-        self.doc.move_to(self.doc.line_start(row)+cell_to_offset(self.doc.line(row),column,self.config.ascii,self.config.get('input','tab_size')))
+        self.doc.move_to(self.doc.line_start(row)+self.doc.cell_offset(row,column,self.config.ascii,self.config.get('input','tab_size')))
         self.set_layout('focus',Tile.EDIT); self.ensure_caret_visible()
 
     def move_doc(self, direction: str, selecting: bool = False) -> None:
@@ -7523,6 +7878,25 @@ class Workspace:
         doc=DocumentModel(initial); doc.cursor=len(initial); doc.anchor=0; doc.max_chars=16384
         self.push_overlay(Overlay('input',title,editor=doc,message=message,accept=accept))
 
+    def request_document_text(self, title: str, initial: str, accept: Callable[[str],None],
+                              message: str = '') -> None:
+        state=self._active_state(); doc=state.doc; generation=doc.generation
+        def checked(value: str) -> None:
+            if (self._closing or self._shutting_down or self._state_by_id(state.id) is not state
+                    or state.doc is not doc or self.doc is not doc or doc.generation!=generation):
+                raise MDBMError('The document changed; reopen this dialog.')
+            accept(value)
+        self.request_text(title,initial,checked,message)
+
+    def request_workspace_text(self, title: str, initial: str, accept: Callable[[str],None],
+                               message: str = '') -> None:
+        files=self.files
+        def checked(value: str) -> None:
+            if self._closing or self._shutting_down or self.files is not files:
+                raise MDBMError('The workspace changed; reopen this dialog.')
+            accept(value)
+        self.request_text(title,initial,checked,message)
+
     def confirm(self, title: str, message: str, actions: list[tuple[str,Callable[[],None] | None]], default: int = -1) -> None:
         self.push_overlay(Overlay('confirm',title,message=message,actions=actions,index=default if default>=0 else len(actions)-1))
 
@@ -7742,7 +8116,7 @@ class Workspace:
         yy=max(rect.y,min(rect.bottom-1,y))
         row=max(0,min(self.doc.line_count-1,memory.scroll+yy-rect.y))
         column=max(0,x-rect.x-gutter+memory.scroll_x)
-        return self.doc.line_start(row)+cell_to_offset(self.doc.line(row),column,self.config.ascii,self.config.get('input','tab_size'))
+        return self.doc.line_start(row)+self.doc.cell_offset(row,column,self.config.ascii,self.config.get('input','tab_size'))
 
     def edit_point(self, payload: Mapping[str,Any]) -> None:
         position=self.editor_position(payload['x'],payload['y'])
@@ -8305,7 +8679,9 @@ class Workspace:
         if canvas.height<2: return
         y=canvas.height-1
         canvas.fill(Rect(0,y,canvas.width,1),HOST_CHROME,plane=100)
-        position=f'{self.doc.row_of()+1}:{width_of(self.doc.line(self.doc.row_of())[:self.doc.cursor-self.doc.line_start(self.doc.row_of())],self.config.ascii,self.config.get("input","tab_size"))+1}'
+        row=self.doc.row_of()
+        column=self.doc.column_of(row,self.doc.cursor-self.doc.line_start(row),self.config.ascii,self.config.get('input','tab_size'))
+        position=f'{row+1}:{column+1}'
         mode='READ ONLY' if self.doc.readonly else self.vim_mode.upper() if self.config.get('input','profile')=='vim' else 'EDIT'
         gh=self._active_state().github
         name=gh.repo+'/'+(gh.path or '/') if gh is not None else self.doc.path.name if self.doc.path else '[untitled]'
@@ -8371,16 +8747,8 @@ class Workspace:
             if row>=self.doc.line_count: break
             label=str(row+1).rjust(max(0,gutter-1))+' '
             canvas.text(rect.x,y,label,styles['gutter'],10,Rect(rect.x,y,gutter,1),True)
-            line=self.doc.line(row); start=self.doc.line_start(row); column=0
-            if line.isascii() and line.isprintable():
-                # Cell and source columns agree for printable ASCII. Only
-                # visit the visible slice; horizontal scroll must not turn
-                # every frame into a Python scan of the hidden line prefix.
-                column=visible_start=min(len(line),max(0,memory.scroll_x))
-                units=(DisplayUnit(ch,visible_start+i,visible_start+i+1,1)
-                       for i,ch in enumerate(line[visible_start:visible_start+textrect.w]))
-            else:
-                units=display_units(line,self.config.ascii,tab_size=tabs)
+            start=self.doc.line_start(row)
+            column,units=self.doc.line_view(row,memory.scroll_x,textrect.w,self.config.ascii,tabs)
             for unit in units:
                 x=textrect.x+column-memory.scroll_x
                 absolute=start+unit.start
@@ -8394,13 +8762,13 @@ class Workspace:
                     else: canvas.put(x,y,unit.glyph,ink,plane)
                 column+=unit.width
             # A selected newline has a visible cell without selecting the next line.
-            end=start+len(line)
+            end=self.doc.line_end(row)
             if selection and selection[0]<=end<selection[1] and end<len(self.doc.text):
                 x=textrect.x+column-memory.scroll_x
                 if textrect.contains(x,y): canvas.put(x,y,' ',HOST_SELECTED,100)
         cursor_row=self.doc.row_of()
         cy=rect.y+cursor_row-memory.scroll
-        cx=textrect.x+width_of(self.doc.line(cursor_row)[:self.doc.cursor-self.doc.line_start(cursor_row)],self.config.ascii,tabs)-memory.scroll_x
+        cx=textrect.x+self.doc.column_of(cursor_row,self.doc.cursor-self.doc.line_start(cursor_row),self.config.ascii,tabs)-memory.scroll_x
         if textrect.contains(cx,cy) and self.layout.focus==Tile.EDIT and not self.overlays:
             self.screen_cursor=Point(x=cx,y=cy); self.show_cursor=True
             # Host caret contrast is independent of theme colours. The terminal's
@@ -8611,6 +8979,7 @@ class Workspace:
     # 12. Bounded asynchronous work and portable prompt_toolkit terminal adapter
     # =========================================================================
     def tick_once(self, now: float | None = None) -> None:
+        self._cancel_obsolete_startup_documents()
         self._cancel_obsolete_startup_recovery()
         self._cancel_obsolete_recovery_reads()
         self._poll_io()
@@ -8687,7 +9056,7 @@ class Workspace:
         self.tree_worker=FilesystemTreeWorker()
         def ready() -> None:
             self.last_tick=time.monotonic()
-            self._start_startup_recovery(); self.create_task(self.ticker())
+            self._start_startup_documents(); self._start_startup_recovery(); self.create_task(self.ticker())
             if initial_github is not None: self.open_github_location(initial_github)
         try:
             with terminal_focus_protocol(self.app,self.config.get('capabilities','terminal_focus')):
@@ -8696,6 +9065,7 @@ class Workspace:
             self._shutting_down=True
             if self.tree_worker:
                 self.tree_worker.close(); self.tree_worker=None; self._tree_request=None
+            self._cancel_obsolete_startup_documents()
             self._cancel_obsolete_startup_recovery()
             self.github.close()
             if self.github_worker:
@@ -8808,7 +9178,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             if remote is None: raise PathError('Only public HTTPS GitHub Markdown URLs open inside MDBM.')
         local=Path(target) if target and remote is None else None
         workspace=Workspace(config,local,args.theme,args.safe_theme,not args.no_restore,
-                            persist=not headless,defer_recovery=not headless)
+                            persist=not headless,defer_recovery=not headless,defer_documents=not headless)
         if remote is not None and headless: workspace.open_github_location(remote)
         if args.diagnostics:
             print(workspace.diagnostics_text()); return 0

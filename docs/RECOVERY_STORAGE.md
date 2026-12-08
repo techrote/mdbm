@@ -114,6 +114,32 @@ archive is still preserved before normal autosnapshots can begin. Headless
 `Workspace` callers retain synchronous discovery unless they explicitly request
 `defer_recovery=True`; diagnostics/snapshots remain non-persistent.
 
+Saved document preparation is deferred by the interactive CLI as well. The
+initial frame uses a temporary welcome page while the disk worker reads local
+sources or cached GitHub documents, checks fingerprints, constructs document
+models and prepares their line indexes. An explicit local file takes precedence
+over the saved tab list. The normal file-size and open-document limits apply;
+no remote network request is needed to restore cached tabs. Source reads check
+cancellation between 65,536-byte chunks, and line-index/control scans check
+between 65,536-character chunks. An individual filesystem syscall or short
+whole-buffer decoding/hash operation must still finish.
+
+The prepared set is installed together only if its original document objects,
+edit generations, selection, active tab, workspace, layout, modal context and
+open/command intent remain current. New work cancels or suppresses the older
+load. Valid records survive individual unreadable or invalid files; duplicate
+paths are omitted and colliding IDs are repaired. Session document publication
+precedes recovery discovery, preserving untitled-tab identity during Restore.
+Direct/headless `Workspace` callers retain synchronous document loading unless
+they request `defer_documents=True`.
+
+An untouched startup page cannot overwrite the prior session during loading,
+after cancellation/failure, or on an immediate clean exit. New document work
+releases this preservation guard. Committed theme, appearance, layout or preset
+changes can still be saved while retaining the previous tab/root records.
+This prevents a failed or interrupted load from replacing a useful session
+with a lone temporary page.
+
 A delayed discovery result can offer Restore only while the original workspace,
 document models and edit generations, navigation, layout and modal context
 remain current. Typing, navigation, another dialog, root changes or shutdown

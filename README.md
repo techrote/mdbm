@@ -40,6 +40,13 @@ py -3 -m venv .venv
 
 Without a path, MDBM opens its welcome document or offers the saved session. A file argument roots the workspace at that file's parent directory. A directory argument opens that directory as the workspace.
 
+The interactive workspace appears while saved tabs or an explicit local file
+are prepared in the background. Typing, opening another document or choosing
+another dialog cancels that older startup intent. Recovery discovery follows
+document preparation so recovered untitled drafts keep their saved tab
+identities. If loading fails or you quit while only the temporary welcome page
+is open, the previous session's tab list remains available on the next launch.
+
 ## Start on Linux or macOS
 
 ```sh
@@ -317,6 +324,15 @@ The 513-test/bootstrap-parser measurements in the original implementation
 report are retained as historical evidence. This pass installs and tests
 the declared release dependencies without weakening their bounds.
 
+Long Unicode source lines use bounded, sparse source/cell checkpoints for
+caret movement, pointer hits, status columns and horizontal painting. Once
+indexed, a distant viewport visits only a nearby suffix; end edits retain
+unchanged prefix checkpoints. CJK, combining marks, tabs and MDBM's existing
+ZWJ/flag replacements keep the same grapheme and cell semantics. Cold indexing
+and full-buffer edits still scale with source size. Reproducible measurements
+and differential regressions are described in the
+[interaction continuation](docs/INTERACTION_CONTINUATION_2026-12-08.md).
+
 Native Windows Terminal, macOS/Linux GUI-terminal acceptance, reference-machine
 end-to-end latency and accessibility/flash auditing remain open. Source edits
 still use a full-document Markdown parse in the background. Width/ASCII reflow
@@ -324,7 +340,7 @@ reuses valid parsed Markdown, fragment navigation waits for matching preview
 work, and open-buffer search plus file/recovery publication run off the
 interactive input loop. The continuation records large-document measurements,
 including tail latency; compositor timing alone does not qualify physical
-terminal latency. Startup restoration, filesystem enumeration and some
+terminal latency. Startup restoration and some
 administrative file operations remain synchronous.
 
 Start with copies of valuable documents while evaluating this alpha. The exact delivered scope, remaining gaps, measurements and commands are in **`docs/IMPLEMENTATION_REPORT.md`**.
