@@ -59,6 +59,17 @@ to a path containing spaces, with external Python settings deliberately made
 unusable. The evaluator checks dependencies, themes, Save, a trusted Unicode
 script and the actual batch launcher before its artifact is uploaded.
 
+The workflow pins the reviewed Node 24 action releases
+[checkout 7.0.1](https://github.com/actions/checkout/releases/tag/v7.0.1),
+[setup-python 7.1.0](https://github.com/actions/setup-python/releases/tag/v7.1.0)
+and [upload-artifact 7.0.2](https://github.com/actions/upload-artifact/releases/tag/v7.0.2)
+to their exact commit IDs. Checkout credentials are not retained for subsequent
+steps. Slow-test durations are recorded on every platform. Windows also dumps
+blocked-thread traces after 120 seconds; the watchdog is disabled for POSIX
+jobs because its native thread itself makes `forkpty()` run in a multithreaded
+process. A direct watchdog/no-watchdog probe reproduced that warning before this
+platform distinction was made.
+
 Network regressions use loopback HTTP/TLS peers and controlled cancellation.
 They retain the one-second connected-read close requirement on Windows and
 POSIX, including when cross-thread socket shutdown does not wake a blocked

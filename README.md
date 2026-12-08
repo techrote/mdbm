@@ -38,6 +38,8 @@ Extract the complete folder to a writable location. Install Python **3.11 or new
 
 These launchers do not install Python, change system settings, or bypass failed dependency installation. Setup needs package-index access. An existing environment is reused; it is not deleted.
 
+File arguments to `0Start.cmd` remain relative to your terminal's current folder. The launcher uses its own interpreter and script by absolute path, disables delayed expansion for literal `!` characters, and ignores inherited `PYTHONHOME` and `PYTHONPATH` settings. Setup temporarily clears `PIP_TARGET`, `PIP_PREFIX` and `PIP_USER` so dependencies stay in the application environment, while retaining package-index, proxy and certificate configuration. It verifies the runtime imports before reporting success and restores the caller's folder on completion or failure.
+
 From a terminal in the extracted folder:
 
 ```powershell
@@ -65,6 +67,10 @@ python3 -m venv .venv
 
 Subsequently, `./start.sh` launches the same environment. The extracted source bundle is the recommended installation. Editable installation is also supported: `python -m pip install -e .`. A wheel includes the reference themes under `share/mdbm`; when running an installed wheel, place `mdbm.conf` in your working directory or pass `--config`. Scripts in a wheel installation still follow the explicit sibling-of-`mdbm.py` policy; the extracted bundle is more convenient for that workflow.
 
+Like `0Start.cmd`, `start.sh` preserves your terminal's working directory, so
+relative document and `--config` paths refer to that directory. It locates its
+own environment by an absolute path and ignores external Python import settings.
+
 ## GitHub Markdown browsing (public, read-only)
 
 MDBM can open Markdown files **directly from GitHub** without cloning a repository. The remote source stays separate from local files: GitHub documents are clearly labelled **READ ONLY**, and Save, Save As, editing, Cut, Replace, rename, trash and other write operations are blocked for remote content. Local tabs retain ordinary editing.
@@ -85,7 +91,7 @@ Generated directory indexes obey the configured document size limit, including e
 
 A private application cache in the configured `.mdbm` state directory makes repeat opens faster and provides a stale/offline fallback. Cache freshness is ten minutes; F5 forces a network attempt, preserving available cached content when the GitHub API is unreachable. Session restore reopens cached remote tabs without network access. GitHub requests use a separate bounded background worker while the interactive UI is active, so a slow network read does not hold up local saves. Loads preserve newer edits, dialog focus and tab choices; closing a tab or changing the workspace prevents its pending result from taking over. At most eight requests are accepted at once, and repeated opens of the same pending document are combined. Cache payloads are limited to 128 entries, 32 MiB in memory and 64 MiB on disk; oldest disposable cache entries may be evicted, while local documents and recovery snapshots are retained.
 
-Requests have an eight-second deadline across connection setup, TLS negotiation and HTTP headers/body. Closing the client interrupts active connected reads. Host DNS resolution can outlive that deadline because it is controlled by the operating system; a late resolver result is rejected before starting a connection. Incomplete HTTP bodies and ambiguous response framing are rejected, preserving an available valid cached document. Redirects are not followed, and ordinary HTTPS certificate and hostname verification remain enabled.
+Requests have an eight-second deadline across connection setup, TLS negotiation and HTTP headers/body. Closing the client interrupts active connected reads. Host DNS resolution and default certificate-store loading can outlive that deadline inside operating-system calls; elapsed setup still counts, and a late result is rejected before starting a connection. Incomplete HTTP bodies and ambiguous response framing are rejected, preserving an available valid cached document. Redirects are not followed, and ordinary HTTPS certificate and hostname verification remain enabled.
 
 The [GitHub Contents API](https://docs.github.com/en/rest/repos/contents#get-repository-content) limits a directory response to 1,000 entries. When that boundary is reached, the directory index and tree status say that more entries may exist; this notice survives Markdown filtering, cache reuse and session restore. Expanded trees stop at 20,000 displayed rows and depth 32, with a visible status notice when a traversal limit is reached. A directory index may also shorten itself to the configured document size budget, independently of those API and tree limits.
 
@@ -287,6 +293,10 @@ python mdbm.py examples/tour.md --snapshot 120x40
 when redirected to a file or pipe under a legacy Windows code page. It does not
 write session/recovery state or modify the source document. The interactive
 terminal continues to use its normal prompt_toolkit transport.
+Dimensions must be 8–400 columns and 4–120 rows and are checked before source
+reads. If an explicit source cannot be opened, the export reports the reason on
+standard error and exits with status 2. `--diagnostics` can still inspect the
+workspace's fallback and load diagnostics.
 
 `mdbm.conf` stays manually maintained; the program never rewrites its comments. It controls layout, artspace, input, appearance, capabilities, accessibility, scripts and recovery. Configuration bindings map a key sequence to an existing command ID. Invalid values fall back individually; conflicting bindings produce diagnostics. Some advanced semantic theme surfaces from the requested plan are not implemented yet; the implementation report identifies them rather than claiming complete 1.1 conformance.
 

@@ -104,8 +104,12 @@ this reusable probe. The current report includes the subsequent portable
 cancellation change and deliberately disables shutdown wakeups; it supersedes
 the earlier local-only cancellation evidence.
 
-DNS resolution remains controlled by the host resolver. A cancellation or
-deadline that arrives during DNS prevents the returned address from being used.
+DNS resolution and default certificate-store loading remain controlled by the
+host. A cancellation or deadline that arrives during either prevents a late
+result from starting a connection. The separate setup regression advances a
+controlled clock inside TLS-context creation and verifies that an expired
+request cannot reach DNS; the partial-header test arms its short deadline only
+after a header barrier, independently of cold certificate-store loading.
 The daemon network worker and timer do not keep the interpreter alive while a
 resolver is still blocked. There is no claim that the operating system's DNS
 call itself can be interrupted by this implementation.

@@ -93,12 +93,25 @@ def test_trickling_response_headers_cannot_extend_request_deadline(monkeypatch,s
     def respond(connection,stop):
         connection.sendall(b'HTTP/1.1 200 OK\r\nX-Trickle: '); headers.set()
         while not stop.wait(.03): connection.sendall(b'x')
-    client=m.GitHubClient(timeout=.25)
+    # Certificate-store loading is part of the production overall deadline,
+    # and can exceed 250 ms on a cold Windows host. This test measures the
+    # partial-header phase, so establish it before arming the short deadline.
+    # A separate clock-driven test covers time spent in TLS context creation.
+    client=m.GitHubClient(timeout=5)
     with local_transport(monkeypatch,respond) as (stop,_):
         thread,done,outcome=request_thread(
             lambda:client._request_json('https://api.github.com/repos/example/project',512))
         try:
-            assert headers.wait(2)
+            assert headers.wait(2), outcome
+            with client._request_lock:
+                guard,=client._requests
+            with guard.lock:
+                assert not guard.reason and not guard.finished
+                guard.timer.cancel()
+                guard.deadline=time.monotonic()+.25
+                guard.timer=threading.Timer(.25,guard.cancel,args=('GitHub response timed out.',))
+                guard.timer.daemon=True
+            guard.timer.start()
             assert done.wait(1.5), 'Progressing headers extended the overall deadline'
             assert isinstance(outcome[0],m.GitHubError) and 'timed out' in str(outcome[0])
         finally:

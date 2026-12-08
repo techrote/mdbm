@@ -6,6 +6,12 @@ Status: highest-precedence contract.
 
 Themes are untrusted TOML data. The compiler receives bytes and already-authorized theme objects, never a document, path, key event, environment, clipboard or application command callback. Theme inheritance resolves stable IDs in the host-discovered catalog, not paths or imports. Unknown fields, unsupported schema versions, terminal controls, style injection, invalid references, cycles and over-budget objects fail validation atomically. No eval, exec, import-by-theme, expression interpolation or terminal escape passthrough is permitted.
 
+Theme and configuration resources must be regular files. Named pipes and other
+special files are rejected during discovery; POSIX reads use nonblocking open
+and validate the opened descriptor so a FIFO replacement cannot stall startup.
+Ordinary symlinks to regular config/theme files remain supported, and the
+existing input-byte limits apply to the actual read.
+
 Only host commands mutate documents, files, focus, layout and processes. Decorative visibility is allowed; functional visibility is not theme-controlled. Themes draw into host-declared decorative slots. Normal content and all protected indicators are composed afterwards. Host menus, alerts, confirmations, selection, cursor and focused borders are never occluded by a theme. Immersive mode permits only behind-content decoration and never changes this precedence.
 
 ## Display safety
@@ -192,7 +198,9 @@ checks the monotonic deadline and cancellation before/after each wait. This
 does not depend on cross-thread shutdown waking a Windows socket operation.
 TLS WantRead/WantWrite and partial sends keep their retry state, while a guarded
 raw reader retains ordinary buffered HTTP parsing without socket-timeout
-poisoning. DNS remains host-controlled and late results are rejected. JSON is
+poisoning. DNS and default certificate-store loading remain host-controlled;
+elapsed setup counts toward the deadline and late results are rejected before
+starting a connection. JSON is
 bounded by response bytes, 64 nested
 container levels and 100,000 structural members before transport data is used.
 Malformed/incomplete responses can use an intact, semantically valid stale

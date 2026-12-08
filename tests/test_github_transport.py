@@ -100,6 +100,28 @@ def test_response_progress_cannot_extend_deadline_indefinitely(monkeypatch):
     assert response.closed
 
 
+def test_default_tls_context_setup_consumes_overall_deadline_before_dns(monkeypatch):
+    # Default certificate loading can be relatively slow on Windows. Advance
+    # only a controlled clock instead of requiring host setup to finish in a
+    # short wall-clock window; an expired setup must never start a connection.
+    context=m.ssl._create_default_https_context()
+    clock=[0.]; contexts=[]
+    def slow_context(*args,**kwargs):
+        clock[0]+=3.; contexts.append(context)
+        return context
+    monkeypatch.setattr(m.ssl,'_create_default_https_context',slow_context)
+    monkeypatch.setattr(m.time,'monotonic',lambda:clock[0])
+    monkeypatch.setattr(m.urllib.request,'getproxies',lambda:{})
+    monkeypatch.setattr(m.socket,'getaddrinfo',lambda *args,**kwargs:
+                        pytest.fail('Expired request reached DNS'))
+    client=m.GitHubClient(timeout=2)
+    try:
+        with pytest.raises(m.GitHubError,match='timed out'):
+            client._request_json('https://api.github.com/repos/example/project',100)
+    finally: client.close()
+    assert contexts and not client._requests
+
+
 @pytest.mark.parametrize('bad_body',[{'wrong':'shape'},'\ud800'])
 def test_semantically_invalid_document_cache_refetches_instead_of_poisoning_reads(monkeypatch,bad_body):
     client=m.GitHubClient()

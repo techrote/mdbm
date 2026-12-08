@@ -13,6 +13,12 @@ drained pipe. The configured UTF-8 byte cap applies to captured output and launc
 diagnostics; unsafe control characters are displayed as replacements. A partial
 UTF-8 sequence at EOF is replaced rather than silently lost.
 
+The child interpreter ignores inherited Python settings such as `PYTHONHOME`,
+`PYTHONPATH` and `PYTHONIOENCODING`. This keeps an isolated application launch
+from handing a broken or different Python import environment to its script.
+UTF-8 mode is explicit. Approved sibling-module imports still work, and ordinary
+program environment variables remain available to the trusted script.
+
 ## Process ownership
 
 On POSIX the script starts in a new session and process group. Cancellation sends

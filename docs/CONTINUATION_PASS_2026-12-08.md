@@ -13,6 +13,10 @@ jobs, and keeps measurement results tied to exact source hashes. Counts below
 belong to individual source checkpoints; targeted test totals must not be added
 together and presented as one full-suite result.
 
+Try the [hands-on workspace tour](../examples/continuation-tour.md), or inspect
+the [actual-cell review gallery](screenshots/continuation/README.md) for the
+Review layout, editable local copy, compact save guard and parser-limit warning.
+
 ## Delivered behavior
 
 ### Public GitHub documents and local editing
@@ -28,8 +32,9 @@ The transport retains verified HTTPS and ordinary HTTP framing, refuses
 redirects, bounds response bodies and rejects incomplete or ambiguous framing.
 An eight-second request deadline covers connected I/O. Connected reads and
 writes poll cancellation independently of whether cross-thread socket shutdown
-wakes the operating system. DNS remains host-controlled; a late result cannot
-start a connection after cancellation. Cache publication stops on shutdown,
+wakes the operating system. DNS and default certificate-store loading remain
+host-controlled; their elapsed time counts toward the deadline, and a late
+result cannot start a connection after cancellation. Cache publication stops on shutdown,
 and only the primary state owner evicts disposable cache files.
 
 Generated directory indexes account for escaped Markdown/URL bytes before
@@ -59,6 +64,14 @@ preview-to-source navigation can retain an earlier selection without the next
 frame pulling the source viewport back to that selection. Editor capture is
 finished or cancelled before its document owner changes, so a late mouse
 release cannot reuse an old long-document anchor in a different short tab.
+
+Pointer actions belong to the rows and document coordinates that were actually
+painted. A queued scroll, inserted filesystem row or newer document cannot
+reinterpret an older hit. Opaque dialogs own their full rectangle: clicking a
+message above an older Save button cannot activate the new dialog's Overwrite
+action. New overlays block pointer actions until painted. Delayed submenu work
+retains its parent menu/row identity and is cancelled by newer dialog intent;
+open submenu anchors follow their parent's geometry after terminal resizing.
 
 Find, Replace, Go to line, close/quit continuations, asynchronous opens and
 inventory actions retain their document/root/revision/context ownership.
@@ -112,6 +125,10 @@ Final shutdown attempts recovery and session publication independently before
 releasing ownership. A failed final write is observable through diagnostics and
 the process result rather than being silently treated as success. Explicit
 Discard is not recreated as a dirty archive during shutdown.
+Save failures first observed while draining accepted writes also reach stderr
+and a failing process result. An unreadable, oversized or unsupported prior
+session remains byte-for-byte intact through an untouched fallback workspace;
+actual new work or an explicit no-restore session can replace it.
 
 Persisted navigation keys and filters have encoded-byte budgets separate from
 document text. A real 600-heading CJK document previously wrote a 1,459,108-byte
@@ -119,6 +136,10 @@ session that its own 1 MiB reader could not reopen. Its bounded session is
 32,926 bytes while the live navigation state and document remain intact. Essential
 metadata that still exceeds the session limit is rejected before replacing the
 previous valid record, with a visible and retryable error.
+Prefix selection now bounds sorting work before exact encoded-byte accounting,
+while retaining the same deterministic persisted prefix. Real child-process
+crash tests cover publication boundaries, source replacement and live secondary
+ownership; these simulate process death, not power loss.
 
 The [storage record](RECOVERY_STORAGE.md) specifies schemas, bounds and failure
 retention. The opt-in [sustained probe](PERSISTENCE_PROBE.md) freezes its source
@@ -134,6 +155,8 @@ child behind a one-byte gate until job assignment succeeds. Input is EOF,
 output is incrementally decoded and bounded, and cancellation has bounded
 TERM/KILL and pipe cleanup. The documented deliberate POSIX-detachment boundary
 remains. No document or theme can invoke arbitrary code.
+Approved child interpreters ignore inherited Python path/home settings while
+retaining script-local imports and ordinary program environment variables.
 
 The Windows evaluator bundles the pinned official Python 3.14.10 x64 embedded
 runtime and declared dependencies. Its manifest records the exact source commit,
@@ -141,6 +164,16 @@ runtime/wheel hashes and payload hashes. Qualification extracts it to a path
 containing spaces, removes reliance on external Python settings, and exercises
 dependencies, themes, Unicode Save/rendering, a trusted script and `0Start.cmd`.
 An evaluator is uploaded only after that relocated smoke succeeds.
+Build inputs come from captured Git blob identities, so a concurrent working
+tree edit cannot change the payload beneath its recorded source revision.
+Both platform launchers retain the caller's working directory and relative
+document arguments; the Windows launcher quotes its own path and preserves
+literal special characters with delayed expansion disabled.
+
+Snapshot dimensions are checked before configuration or source reads. An
+explicit source that cannot be loaded produces a failing export instead of a
+successful welcome-page snapshot. Configuration and theme readers reject special
+files, including named pipes, while allowing ordinary symlinked regular files.
 
 The ordinary wheel is installed into fresh target and prefix layouts on every
 platform job. Linux also builds a source archive and checks the included tools,
@@ -185,6 +218,7 @@ native APIs are available.
 | [`de02bb38`](https://github.com/techrote/mdbm/commit/de02bb38b4a2c64cb7f3440ef9c0819a17c1e68c), [run 68](https://github.com/techrote/mdbm/actions/runs/47974845824) | All five full suites and installed wheels passed; Windows 3.14 reported 1,636 passed / 36 skipped. | The embedded script bootstrap replaced its standard-library ZIP search path. |
 | [`d7e940c0`](https://github.com/techrote/mdbm/commit/d7e940c006139a0fb79ab8c1e3ffdf570e50614d), [run 69](https://github.com/techrote/mdbm/actions/runs/47976810957) | Linux and macOS passed. Windows 3.13 reported 1,738 passed / 38 skipped with one failure. | A new connected-body cancellation regression proved that socket shutdown alone could leave a Windows worker blocked. |
 | [`60bfcee7`](https://github.com/techrote/mdbm/commit/60bfcee76db451d65c52d629ecca1c517a18b079), [run 70](https://github.com/techrote/mdbm/actions/runs/47979661556) | Linux/macOS passed; both Windows versions reported 1,830 passed / 40 skipped and one new fixture failure. The original blocked-body close test passed on both. | The send-pressure fixture's fixed 1 MiB write did not fill Windows buffers, so it never reached its cancellation step. Its correction fills bounded chunks until actual backpressure, retaining the one-second cancellation assertion. |
+| [`9593a830`](https://github.com/techrote/mdbm/commit/9593a830144dd612b508997f3cd156365dc5a38c), [run 71](https://github.com/techrote/mdbm/actions/runs/47981729591) | Linux/macOS passed. Windows 3.14 full suite passed with 1,866 passed / 41 skipped, followed by installed-wheel and embedded-runtime/script checks. | Windows 3.13's short TLS fixture deadline expired during cold certificate setup; the corrected fixture separates bounded setup from the measured header deadline. The portable batch invocation exposed quoting in a spaced relocation path; the corrected native launcher and command helper require a subsequent run. |
 
 The native runtime findings above produced concrete code and regression changes:
 chosen-root alias normalization without relaxing descendant checks; insertion of
@@ -205,6 +239,16 @@ also matched all 73 non-RECORD files in its published wheel; the
 [provenance record](verification/markdown-it-py-4.3.0-provenance-2026-12-08.json)
 distinguishes installer-generated metadata from package source.
 
+The later parser-budget implementation also passed 121 focused cases with the
+minimum parser/plugin dependencies at source `b6f2310`; its runtime is identical
+to integrated source `65aab05`. The [minimum-parser record](verification/minimum-parser-b6f2310-2026-12-08.json)
+and [JUnit results](verification/minimum-parser-b6f2310-2026-12-08.xml) identify
+the exact boundary checks. A subsequent integrated Linux full suite at source
+`f083d3e` passed **1,972 tests with 27 Windows-only skips** in 427.81 seconds;
+[its source record](verification/integrated-f083d3e-2026-12-08.json) and
+[JUnit results](verification/integrated-f083d3e-2026-12-08.xml) preserve that
+checkpoint. Later additions require their own full native run.
+
 ## Measurements and reproducibility
 
 Committed JSON files include the SHA-256 of the measured runtime. They identify
@@ -219,6 +263,8 @@ physical key-to-pixel latency or a hardware-independent service level.
 | Pointed word selection on a 500,000-character line | 58.463 ms to 0.010 ms in the recorded case. | [Baseline](verification/word-selection-baseline-2026-12-08.json), [candidate](verification/word-selection-candidate-2026-12-08.json). |
 | Dense decorative scene at simulated 30 FPS | 40 large decorative transitions to four during two seconds, at both measured sizes; all 58 candidate scene/size cases stayed at or below four. | [Baseline](verification/decorative-motion-baseline-2026-12-08.json), [candidate](verification/decorative-motion-candidate-2026-12-08.json). |
 | Resolved high-contrast content | 1,653 combinations; minimum computed ratio 7.138:1. | [Audit](verification/high-contrast-2026-12-08.json), [actual-cell comparison](screenshots/accessibility/high-contrast-comparison.png). |
+| Navigation persistence: 32 tabs × 20,000 Unicode keys | Median session preparation 322.75 ms to 63.07 ms; identical 541,868-byte output and unchanged live navigation/source state. | [Alternating five-sample record](verification/navigation-persistence-prefix-2026-12-08.json), [probe](../tools/navigation_persistence_benchmark.py). |
+| One million newline characters | Preview preparation 425.025 ms to 2.719 ms; peak RSS 155.30 MiB to 33.10 MiB. The candidate deliberately returns the line-budget warning instead of building the oversized parser indexes. | [Baseline](verification/markdown-budget-baseline-2026-12-08.json), [candidate](verification/markdown-budget-candidate-2026-12-08.json). |
 
 Reproduction commands and interpretation belong with each focused report.
 Correctness assertions accompany measurement helpers, but benchmark timings are

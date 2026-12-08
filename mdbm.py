@@ -242,6 +242,7 @@ class Hit:
     tile: Tile | None = None
     role: str = 'control'
     z: int = 0
+    current: Callable[[],bool] | None = field(default=None,compare=False,repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -740,14 +741,30 @@ class Config:
         return '256'
 
 
+def read_regular_bytes(path: Path, limit: int) -> bytes:
+    """Bound resource reads and refuse special files before they can stall startup.
+
+    Normal symlinked config/theme files remain supported. POSIX nonblocking
+    open plus the opened descriptor's type check closes a stat-to-FIFO race.
+    """
+    if not stat.S_ISREG(path.stat().st_mode):
+        raise PathError('Only regular files can be read as configuration or themes.')
+    flags=os.O_RDONLY | getattr(os,'O_BINARY',0)
+    if os.name=='posix': flags|=getattr(os,'O_NONBLOCK',0)
+    descriptor=os.open(path,flags)
+    with os.fdopen(descriptor,'rb') as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise PathError('Only regular files can be read as configuration or themes.')
+        return stream.read(limit)
+
+
 def load_config(path: Path | None = None, raw: Mapping[str,Any] | None = None) -> Config:
     path = path or APP_DIR/'mdbm.conf'
     data = copy.deepcopy(DEFAULT_CONFIG)
     out = Config(data,path.absolute().parent)
     if raw is None:
         try:
-            with path.open('rb') as f:
-                content = f.read(MAX_THEME_BYTES+1)
+            content = read_regular_bytes(path,MAX_THEME_BYTES+1)
             if len(content) > MAX_THEME_BYTES:
                 raise MDBMError('configuration exceeds 1 MiB')
             raw = tomllib.loads(content.decode('utf-8'))
@@ -1037,12 +1054,11 @@ class ThemeCompiler:
     @staticmethod
     def read(path: Path) -> dict[str,Any]:
         try:
-            with path.open('rb') as f:
-                raw = f.read(MAX_THEME_BYTES+1)
+            raw = read_regular_bytes(path,MAX_THEME_BYTES+1)
             if len(raw)>MAX_THEME_BYTES:
                 raise ThemeError('Theme exceeds 1 MiB')
             return tomllib.loads(raw.decode('utf-8'))
-        except (OSError,UnicodeError,tomllib.TOMLDecodeError,RecursionError) as exc:
+        except (OSError,PathError,UnicodeError,tomllib.TOMLDecodeError,RecursionError) as exc:
             raise ThemeError('Cannot read theme: '+display_text(exc)) from None
 
     def _inherit(self, data: dict[str,Any], trail: tuple[str,...] = ()) -> dict[str,Any]:
@@ -5262,7 +5278,10 @@ class ScriptRunner:
         kwargs: dict[str,Any]={'stdout':asyncio.subprocess.PIPE,'stderr':asyncio.subprocess.STDOUT,
                               'stdin':asyncio.subprocess.DEVNULL,'cwd':str(path.parent),
                               'env':{**os.environ,'PYTHONIOENCODING':'utf-8'}}
-        command=[sys.executable,'-X','utf8',str(path),*args]
+        # Launcher isolation must also hold for the child interpreter. -E
+        # ignores PYTHONHOME/PYTHONPATH while retaining approved sibling imports;
+        # -X utf8 supplies output encoding independently of Python environment.
+        command=[sys.executable,'-E','-X','utf8',str(path),*args]
         spawn: asyncio.Task | None=None
         try:
             if os.name=='posix': kwargs['start_new_session']=True
@@ -5270,7 +5289,7 @@ class ScriptRunner:
                 self._job=_WindowsScriptJob()
                 kwargs['creationflags']=getattr(subprocess,'CREATE_NEW_PROCESS_GROUP',0)
                 kwargs['stdin']=asyncio.subprocess.PIPE
-                command=[sys.executable,'-X','utf8','-c',_WINDOWS_SCRIPT_BOOTSTRAP,str(path),*args]
+                command=[sys.executable,'-E','-X','utf8','-c',_WINDOWS_SCRIPT_BOOTSTRAP,str(path),*args]
             # Shield creation so task cancellation cannot lose the process handle.
             spawn=asyncio.create_task(asyncio.create_subprocess_exec(*command,**kwargs))
             self.process=await asyncio.shield(spawn)
@@ -5372,6 +5391,8 @@ class Overlay:
     refresh: Callable[[Overlay],None] | None = None
     field_rect: Rect | None = None
     list_height: int = 0
+    painted: bool = False
+    parent: tuple[str,int] | None = None
 
 
 @dataclass(slots=True)
@@ -5855,10 +5876,23 @@ class Workspace:
         self.diagnostics=list(self.config.diagnostics)
         self.store=StateStore(self.config.path('application','state_directory')) if persist else None
         if self.store: self.store.preserve_previous_recovery()
-        saved=self.store.read('session.json') if self.store and restore and self.config.get('session','restore') else None
+        read_session=bool(self.store and restore and self.config.get('session','restore'))
+        session_present=False
+        if read_session and self.store is not None and self.store.enabled:
+            try: (self.store.directory/'session.json').lstat(); session_present=True
+            except FileNotFoundError: pass
+            except OSError: session_present=True  # An inaccessible record is not a fresh session.
+        saved=self.store.read('session.json') if read_session and self.store is not None else None
         if self.store: self.diagnostics.extend(self.store.diagnostics)
-        if not isinstance(saved,dict) or saved.get('schema') not in ('mdbm-session/1.0','mdbm-session/2.0'): saved={}
+        unreadable_session=False
+        if not isinstance(saved,dict) or saved.get('schema') not in ('mdbm-session/1.0','mdbm-session/2.0'):
+            unreadable_session=session_present and path is None
+            saved={}
         root=self.config.path('application','root')
+        # Keep explicit-source failure separate from an interactive fallback.
+        # A headless export must not silently publish the welcome page instead.
+        # Retain text only, so no exception traceback keeps this workspace alive.
+        self.initial_source_error: str | None=None
         if path is not None:
             path=path.expanduser().absolute(); root=path if path.is_dir() else path.parent
         elif isinstance(saved.get('root'),str) and len(saved['root'])<=4096:
@@ -5866,6 +5900,7 @@ class Workspace:
             if candidate.is_dir() and not candidate.is_symlink(): root=candidate
         try: self.files=SafeFiles(root,self.config.get('application','max_file_mib')*1024*1024)
         except (OSError,PathError) as exc:
+            if path is not None: self.initial_source_error=display_text(exc)
             self.diagnostics.append('Root fallback: '+display_text(exc)); self.files=SafeFiles(Path.cwd())
         self.files.protected_paths=(self.config.path('application','state_directory').absolute(),)
         if self.store: self.store.max_recovery_bytes=self.files.max_bytes
@@ -5890,6 +5925,7 @@ class Workspace:
         self.custom_workspaces: dict[str,LayoutState]={}
         self.memories={tile:TileMemory() for tile in Tile}
         self.contents_collapsed: set[str]=set()
+        self._contents_navigation_serial=0
         self._restore_layout(saved)
 
         self.parsed=ParsedMarkdown(-1,(PreviewBlock('empty',0,1,(Span('Preparing Markdown preview…','muted'),)),),())
@@ -5921,6 +5957,7 @@ class Workspace:
                 doc=DocumentModel.loaded(self.files.load(active)) if active.exists() else DocumentModel('',active)
                 state=self._make_document_state(doc); self.documents.append(state); restored_id=state.id
             except (OSError,PathError,ConflictError) as exc:
+                if self.initial_source_error is None: self.initial_source_error=display_text(exc)
                 self.diagnostics.append('File not opened: '+display_text(exc))
         elif path is None and saved.get('schema')=='mdbm-session/2.0':
             restored_id=self._restore_session_documents(saved)
@@ -5958,6 +5995,7 @@ class Workspace:
         self._open_serial=0
         self._closing=False; self._shutting_down=False
         self._shutdown_error: MDBMError | None=None
+        self._shutdown_io_failures: list[str]=[]
         self._session_queued_signature: str | None=None
         self._recovery_queued_signature: str | None=None
         self._session_serial=0; self._recovery_serial=0
@@ -5968,7 +6006,8 @@ class Workspace:
         self.clipboard=''; self.search_term=''; self.search_replacement=''; self.vim_mode='normal' if self.config.get('input','profile')=='vim' else 'insert'
         self.path_paste_armed=False  # Single-use explicit override for Edit insertion.
         self.last_click: tuple[float,int,int,str,int]=(0,-1,-1,'',0)
-        self.hover_due: tuple[str,int,float] | None=None; self.hover_close_due: tuple[str,float] | None=None
+        self.hover_due: tuple[str,int,float,Callable[[],bool] | None] | None=None
+        self.hover_close_due: tuple[str,float,tuple[str,...],Callable[[],bool] | None] | None=None
         self.ribbon_active=False; self.ribbon_index=0; self.ribbon_regions: list[tuple[str,Rect]]=[]
         self.tree_cache: list[tuple[Path | PurePosixPath,int,bool,bool]] | None=None
         self.resize_commits=0; self.action_log: collections.deque[str]=collections.deque(maxlen=256)
@@ -5989,7 +6028,9 @@ class Workspace:
         self._startup_documents_filter_active=active is not None
         self._startup_documents_cancel: Any=None
         self._startup_documents_fence: tuple[Any,...] | None=None
-        self._startup_session_context=self._session_document_context() if startup_documents is not None else None
+        self._startup_session_unreadable=unreadable_session
+        self._startup_session_context=(self._session_document_context()
+                                       if startup_documents is not None or unreadable_session else None)
         self._startup_session_record=saved if startup_documents is not None and saved else None
         self._startup_session_preferences: dict[str,Any] | None=None
         self.script_runner: ScriptRunner | None=None; self.script_task: asyncio.Task | None=None
@@ -5998,6 +6039,10 @@ class Workspace:
             self._startup_session_preferences=self._session_preferences(self.session_data())
             self._startup_documents_fence=self._startup_recovery_context()
             self.notice='Preparing saved documents… · You can start new work while they load.'
+        elif unreadable_session:
+            self.notice='Saved session unavailable · open or create a document to start a new session.'
+            self.diagnostics.append('Previous session retained: it could not be read or its format is unsupported. '
+                                    'New document or workspace work can replace it.')
         if restore and self.store and self.config.get('session','restore'):
             if defer_recovery or startup_documents is not None:
                 # Interactive startup paints the workspace before potentially
@@ -6170,7 +6215,7 @@ class Workspace:
         # tab set if loading was cancelled, failed or interrupted by Quit.
         if self._startup_session_context is None: return True
         if self._startup_session_context==self._session_document_context(): return False
-        self._startup_session_context=None
+        self._startup_session_context=None; self._startup_session_unreadable=False
         return True
 
     @staticmethod
@@ -6180,6 +6225,9 @@ class Workspace:
     def _session_write_data(self) -> dict[str,Any] | None:
         record=self.session_data()
         if self._session_publication_allowed(): return record
+        # Preferences cannot be merged safely into unreadable/future bytes.
+        # Keep them live until actual new document work creates a session.
+        if self._startup_session_unreadable: return None
         preferences=self._session_preferences(record)
         if preferences==self._startup_session_preferences: return None
         # Committed UI preferences still persist when their dialog cancels a
@@ -6244,8 +6292,20 @@ class Workspace:
         # These are disposable navigation keys, never document source. Keep
         # each document's own deterministic subset within the encoded budget,
         # and omit values the session/recovery reader could not restore.
-        candidates=heapq.nsmallest(4096,(value for value in values
-                                        if isinstance(value,str) and len(value)<=max_chars))
+        # Each JSON string needs at least its character count, two quotes and
+        # one comma (with a net extra byte for array framing). This lower bound
+        # lets long accumulated sets retain only a small sorted candidate
+        # prefix instead of selecting/sorting 4096 keys that cannot all fit.
+        candidates: list[str]=[]; minimum_bytes=1; excluded: str | None=None
+        for value in values:
+            if not isinstance(value,str) or len(value)>max_chars: continue
+            if excluded is not None and value>=excluded: continue
+            bisect.insort(candidates,value); minimum_bytes+=len(value)+3
+            while candidates and (minimum_bytes>PERSISTED_NAVIGATION_BYTES or len(candidates)>4096):
+                removed=candidates.pop(); minimum_bytes-=len(removed)+3
+                # The first excluded key permanently blocks later keys, even
+                # when a later key is shorter and would fit the unused bytes.
+                excluded=removed
         kept=[]; remaining=PERSISTED_NAVIGATION_BYTES-2  # JSON array brackets.
         for value in candidates:
             size=len(json.dumps(value,ensure_ascii=True))+int(bool(kept))
@@ -6361,22 +6421,25 @@ class Workspace:
         """Attempt each final write and release ownership after the disk drain."""
         self._shutdown_error=None
         store=self.store
-        if store is None: return
-        failures=[]
-        try:
-            if not self.clean_exit:
-                try:
-                    if not store.enabled and any(state.doc.dirty for state in self.documents):
-                        raise MDBMError('persistence is unavailable; latest unsaved text was not retained')
-                    self.persist_recovery()
-                except Exception as exc: failures.append('recovery: '+display_text(exc))
-            # One failed component must not prevent the other useful state
-            # from being retained. A completed explicit Discard stays final.
-            try: self.persist_session()
-            except Exception as exc: failures.append('session: '+display_text(exc))
-        finally:
-            try: store.close()
-            except Exception as exc: failures.append('ownership release: '+display_text(exc))
+        # Accepted source Saves may fail after the terminal has already gone.
+        # A successful recovery flush retains their text, but cannot turn an
+        # unfulfilled Save into a successful shutdown or hide its destination.
+        failures=list(self._shutdown_io_failures)
+        if store is not None:
+            try:
+                if not self.clean_exit:
+                    try:
+                        if not store.enabled and any(state.doc.dirty for state in self.documents):
+                            raise MDBMError('persistence is unavailable; latest unsaved text was not retained')
+                        self.persist_recovery()
+                    except Exception as exc: failures.append('recovery: '+display_text(exc))
+                # One failed component must not prevent the other useful state
+                # from being retained. A completed explicit Discard stays final.
+                try: self.persist_session()
+                except Exception as exc: failures.append('session: '+display_text(exc))
+            finally:
+                try: store.close()
+                except Exception as exc: failures.append('ownership release: '+display_text(exc))
         if failures:
             self._shutdown_error=MDBMError('Shutdown persistence failed: '+'; '.join(failures))
             self.diagnostics.append(str(self._shutdown_error))
@@ -6449,6 +6512,15 @@ class Workspace:
         return docs if isinstance(docs,list) else []
 
     @staticmethod
+    def _recovery_matches_root(value: Any, root: Path) -> bool:
+        # Canonical roots retain their exact spelling on case-sensitive hosts.
+        # Windows case/separator aliases name the same native root and must
+        # not turn an otherwise valid archive into an unrestorable workspace.
+        # Do not resolve archived paths or perform startup filesystem reads.
+        return (isinstance(value,str) and os.path.isabs(value)
+                and os.path.normcase(value)==os.path.normcase(str(root)))
+
+    @staticmethod
     def _recovery_matches_path(item: Mapping[str,Any], root: Path, active: Path | None) -> bool:
         if active is None: return True
         path=item.get('path')
@@ -6475,7 +6547,7 @@ class Workspace:
                     if len(diagnostics)<32: diagnostics.append('Recovery inventory: '+display_text(exc))
                     else: omitted+=1
                     continue
-                if record.get('root')!=str(root): continue
+                if not Workspace._recovery_matches_root(record.get('root'),root): continue
                 docs=Workspace._recovery_records(record)
                 if not docs or not any(Workspace._recovery_matches_path(doc,root,active) for doc in docs): continue
                 mutable=store.can_modify_recovery(item['name'],record) and item['name']!=store.recovery_name
@@ -6549,7 +6621,7 @@ class Workspace:
         docs=self._recovery_records(record)
         count=sum(self._recovery_matches_path(item,self.files.root,active) for item in docs)
         remaining_count=len(docs)-count
-        same_root=record.get('root')==str(self.files.root)
+        same_root=self._recovery_matches_root(record.get('root'),self.files.root)
         if mutable is None:
             mutable=name!=self.store.recovery_name and self.store.can_modify_recovery(name,record)
         message=f'Recover unsaved text for {count} document(s)? Source files will not be overwritten.'
@@ -6578,7 +6650,8 @@ class Workspace:
         self.push_overlay(loading)
         def prepare(cancelled: Callable[[],bool]) -> tuple[dict[str,Any],tuple[DocumentModel,...],bool]:
             record=store.read_recovery(name,files.max_bytes,expected_metadata=metadata,cancelled=cancelled)
-            if record.get('root')!=str(files.root): raise MDBMError('Recovery belongs to a different workspace.')
+            if not self._recovery_matches_root(record.get('root'),files.root):
+                raise MDBMError('Recovery belongs to a different workspace.')
             records=self._recovery_records(record)
             if not records or len(records)>MAX_OPEN_DOCUMENTS: raise MDBMError('Recovery document set is invalid.')
             models=[]
@@ -6803,7 +6876,8 @@ class Workspace:
         return doc
 
     def restore_recovery(self, record: Mapping[str,Any], *, _prepared: DocumentModel | None = None) -> None:
-        if record.get('schema')!='mdbm-recovery/1.0' or record.get('root')!=str(self.files.root):
+        if (record.get('schema')!='mdbm-recovery/1.0' or
+                not self._recovery_matches_root(record.get('root'),self.files.root)):
             raise MDBMError('Recovery belongs to a different workspace.')
         # Legacy inventory can be opened during a live session. Use the same
         # path/dirty/capacity preflight as a bundle instead of replacing whichever
@@ -6814,7 +6888,8 @@ class Workspace:
 
     def restore_recovery_bundle(self, record: Mapping[str,Any], only_path: Path | None = None,
                                 *, _prepared: Sequence[DocumentModel] | None = None) -> None:
-        if record.get('schema')!='mdbm-recovery/2.0' or record.get('root')!=str(self.files.root):
+        if (record.get('schema')!='mdbm-recovery/2.0' or
+                not self._recovery_matches_root(record.get('root'),self.files.root)):
             raise MDBMError('Recovery belongs to a different workspace.')
         records=record.get('documents')
         if not isinstance(records,list) or not records or len(records)>MAX_OPEN_DOCUMENTS:
@@ -6912,9 +6987,18 @@ class Workspace:
         for _ in range(8):
             result=worker.poll()
             if result is None: break
-            _,complete,value,error=result
+            key,complete,value,error=result
+            recorded=len(self._shutdown_io_failures)
             try: complete(value,error)
-            except (MDBMError,OSError,ValueError) as exc:
+            except Exception as exc:
+                expected=isinstance(exc,(MDBMError,OSError,ValueError))
+                if not expected:
+                    if not self._shutting_down: raise
+                    # A surprising completion error must not abort the drain,
+                    # skip newer successful Save acknowledgements, or replace
+                    # the original terminal exception before final recovery.
+                    if len(self._shutdown_io_failures)==recorded:
+                        self._shutdown_io_failures.append('disk completion '+key+': '+display_text(exc))
                 self.diagnostics.append('Background operation failed: '+display_text(exc))
                 self.status('Background operation failed: '+display_text(exc),True)
             self.invalidate()
@@ -7726,10 +7810,14 @@ class Workspace:
                 self.diagnostics.append('Completed save belongs to a document that is no longer open: '+display_text(path))
                 return
             if error:
+                if self._shutting_down:
+                    self._shutdown_io_failures.append('save '+display_text(path)+': '+display_text(error))
                 self.emit('save-failure'); raise error
             if isinstance(result,SaveConflict):
                 self.emit('save-failure')
-                if self._shutting_down: return
+                if self._shutting_down:
+                    self._shutdown_io_failures.append('save '+display_text(path)+': '+display_text(result.message))
+                    return
                 self.activate_document(state.id)
                 self.confirm('File conflict',result.message+'\nDestination: '+display_text(path),
                     [('Overwrite',lambda:self.perform_save(path,result.observed,after,state.id)),
@@ -8180,8 +8268,8 @@ class Workspace:
         r.add('input.release','Commit captured pointer',lambda p:self.release(p),[],keyboard='Split-size commands commit immediately',visible=False)
         r.add('tile.scroll','Scroll tile',lambda p:self.scroll_tile(Tile(p['tile']),p['delta']),[],keyboard='PageUp/PageDown / Up/Down',visible=False)
         r.add('overlay.row','Activate overlay row',lambda p:self.overlay_row(p),[],keyboard='Overlay Up/Down, Enter',visible=False)
-        r.add('overlay.accept','Accept dialog',lambda p:self.overlay_accept(),[],keyboard='Enter',visible=False)
-        r.add('overlay.cancel','Cancel dialog',lambda p:self.escape(),[],keyboard='Escape',visible=False)
+        r.add('overlay.accept','Accept dialog',lambda p:self.overlay_accept(p.get('tag') if isinstance(p,dict) else None),[],keyboard='Enter',visible=False)
+        r.add('overlay.cancel','Cancel dialog',lambda p:self.overlay_cancel(p.get('tag') if isinstance(p,dict) else None),[],keyboard='Escape',visible=False)
         r.add('overlay.action','Choose confirmation action',lambda p:self.overlay_action(p),[],keyboard='Left/Right, Enter',visible=False)
         r.add('overlay.field','Place dialog caret',lambda p:self.overlay_field(p),[],keyboard='Dialog Left/Right/Home/End',visible=False)
         r.add('script.run','Run allowlisted script',lambda p:self.script_arguments(Path(p)),[],keyboard='Scripts menu',visible=False)
@@ -8296,10 +8384,11 @@ class Workspace:
                         if rows[i][1]<depth: memory.row=i; break
         elif tile==Tile.CONTENTS:
             h=rows[memory.row]
-            if direction=='right': self.contents_collapsed.discard(h.slug)
+            if direction=='right' and h.slug in self.contents_collapsed:
+                self.contents_collapsed.remove(h.slug); self._contents_navigation_serial+=1
             elif direction=='left':
                 if h.slug not in self.contents_collapsed and any(x.level>h.level for x in rows[memory.row+1:memory.row+2]):
-                    self.contents_collapsed.add(h.slug)
+                    self.contents_collapsed.add(h.slug); self._contents_navigation_serial+=1
                 else:
                     for i in range(memory.row-1,-1,-1):
                         if rows[i].level<h.level: memory.row=i; break
@@ -8561,10 +8650,12 @@ class Workspace:
     # -------------------------------------------------------------------------
     def push_overlay(self, overlay: Overlay) -> None:
         if self.capture: self.cancel_capture()
+        self.hover_due=None; self.hover_close_due=None
         self._vim_pending=''
         if self.path_paste_armed:
             self.path_paste_armed=False
             self.status('File-path capture cancelled · dialog opened')
+        overlay.painted=False
         self.overlays.append(overlay); self.emit('menu-open'); self.invalidate()
 
     def close_overlay(self, cancel: bool = True) -> None:
@@ -8658,7 +8749,8 @@ class Workspace:
         parent_index=self.overlays.index(overlay)
         while len(self.overlays)>parent_index+1: self.close_overlay(False)
         child=Overlay('menu',overlay.items[index].label,items=list(overlay.items[index].children),
-                      anchor=(overlay.rect.right-1,overlay.list_y+index-overlay.scroll))
+                      anchor=(overlay.rect.right-1,overlay.list_y+index-overlay.scroll),
+                      parent=(overlay.tag,index))
         self.push_overlay(child)
 
     def tile_context(self, tile: Tile, anchor: tuple[int,int] | None = None) -> None:
@@ -8703,7 +8795,7 @@ class Workspace:
 
     def overlay_row(self, payload: Mapping[str,Any]) -> None:
         tag=payload.get('tag'); overlay=next((o for o in self.overlays if o.tag==tag),None)
-        if overlay is None: return
+        if overlay is None or not self.overlay_pointer_current(overlay): return
         index=payload['row']
         if not 0<=index<len(overlay.items): return
         if overlay.kind in ('theme','workspace') and overlay.index!=index:
@@ -8729,9 +8821,23 @@ class Workspace:
             self.dispatch(item.command,item.payload); return
         self.close_menus(); self.dispatch(item.command,item.payload)
 
-    def overlay_accept(self) -> None:
+    def overlay_pointer_current(self, overlay: Overlay, stack_index: int | None = None) -> bool:
+        index=next((i for i,item in enumerate(self.overlays) if item is overlay),None)
+        if index is None or not overlay.painted or (stack_index is not None and index!=stack_index): return False
+        return index==len(self.overlays)-1 or all(item.kind=='menu' and item.painted for item in self.overlays[index:])
+
+    def overlay_cancel(self, tag: str | None = None) -> None:
+        if tag is None: self.escape(); return
+        overlay=next((item for item in self.overlays if item.tag==tag),None)
+        if overlay is None or not self.overlay_pointer_current(overlay): return
+        if overlay.kind=='menu':
+            while self.overlays and self.overlays[-1] is not overlay: self.close_overlay()
+        if self.overlays and self.overlays[-1] is overlay: self.escape()
+
+    def overlay_accept(self, tag: str | None = None) -> None:
         if not self.overlays: return
         overlay=self.overlays[-1]
+        if tag is not None and tag!=overlay.tag: return
         if overlay.kind in ('menu','palette','theme','picker','workspace','settings'): self.activate_overlay_item(overlay)
         elif overlay.kind=='confirm': self.overlay_action({'row':overlay.index})
         elif overlay.kind=='input':
@@ -8744,6 +8850,7 @@ class Workspace:
     def overlay_action(self, payload: Mapping[str,Any]) -> None:
         if not self.overlays: return
         overlay=self.overlays[-1]; index=int(payload['row'])
+        if payload.get('tag',overlay.tag)!=overlay.tag: return
         if overlay.kind!='confirm' or not 0<=index<len(overlay.actions): return
         callback=overlay.actions[index][1]; self.close_overlay(False)
         if callback: callback()
@@ -8751,6 +8858,7 @@ class Workspace:
     def overlay_field(self, payload: Mapping[str,Any]) -> None:
         if not self.overlays: return
         overlay=self.overlays[-1]
+        if payload.get('tag',overlay.tag)!=overlay.tag: return
         if overlay.editor:
             origin=overlay.field_rect.x if overlay.field_rect is not None else overlay.rect.x+1
             column=max(0,payload['x']-origin+overlay.field_scroll)
@@ -8829,21 +8937,39 @@ class Workspace:
     # Normalized pointer input, full-cell targets and explicit capture
     # -------------------------------------------------------------------------
     def hit_test(self, x: int, y: int) -> Hit | None:
-        for hit in reversed(self.hits):
-            if hit.rect.contains(x,y): return hit
-        return None
+        return self.pointer_target(x,y)[0]
 
-    def editor_position(self, x: int, y: int) -> int:
-        if self.geometry is None or Tile.EDIT not in self.geometry.contents: return self.doc.cursor
-        rect=self.geometry.contents[Tile.EDIT]; memory=self.memories[Tile.EDIT]
+    def pointer_target(self, x: int, y: int) -> tuple[Hit | None,bool]:
+        if self.overlays and not self.overlays[-1].painted: return None,True
+        minimum=next((200+index*10 for index in range(len(self.overlays)-1,-1,-1)
+                      if self.overlays[index].rect.contains(x,y)),0)
+        for hit in reversed(self.hits):
+            if hit.rect.contains(x,y):
+                # Consume a stale painted target rather than falling through
+                # to another control or changing the newer context's focus.
+                if hit.z<minimum or (hit.current is not None and not hit.current()): return None,True
+                return hit,False
+        return None,False
+
+    def editor_position(self, x: int, y: int, *, view: tuple[Rect,int,int] | None = None) -> int:
+        if view is None:
+            if self.geometry is None or Tile.EDIT not in self.geometry.contents: return self.doc.cursor
+            memory=self.memories[Tile.EDIT]
+            view=(self.geometry.contents[Tile.EDIT],memory.scroll,memory.scroll_x)
+        rect,scroll,scroll_x=view
         gutter=min(len(str(self.doc.line_count))+2,max(0,rect.w//3))
         yy=max(rect.y,min(rect.bottom-1,y))
-        row=max(0,min(self.doc.line_count-1,memory.scroll+yy-rect.y))
-        column=max(0,x-rect.x-gutter+memory.scroll_x)
+        row=max(0,min(self.doc.line_count-1,scroll+yy-rect.y))
+        column=max(0,x-rect.x-gutter+scroll_x)
         return self.doc.line_start(row)+self.doc.cell_offset(row,column,self.config.ascii,self.config.get('input','tab_size'))
 
     def edit_point(self, payload: Mapping[str,Any]) -> None:
-        position=self.editor_position(payload['x'],payload['y'])
+        view=payload.get('view')
+        position=self.editor_position(payload['x'],payload['y'],view=view)
+        if view is not None:
+            # Start capture in that same painted coordinate system. Otherwise
+            # a release could remap the press through a queued wheel scroll.
+            memory=self.memories[Tile.EDIT]; memory.scroll=view[1]; memory.scroll_x=view[2]
         old_cursor,old_anchor=self.doc.cursor,self.doc.anchor
         if payload['button']=='right':
             selection=self.doc.selection
@@ -8871,6 +8997,7 @@ class Workspace:
         slug=rows[row].slug
         if slug in self.contents_collapsed: self.contents_collapsed.remove(slug)
         else: self.contents_collapsed.add(slug)
+        self._contents_navigation_serial+=1
 
     def contents_point(self, payload: Mapping[str,Any]) -> None:
         rows=self.contents_rows(); row=payload['row']
@@ -8959,41 +9086,62 @@ class Workspace:
 
     def mouse(self, event_type: str, x: int, y: int, button: str = 'left', shift: bool = False) -> None:
         if self._closing: return
-        if event_type=='down' and self.capture: self.finish_input_capture()
-        if event_type in ('down','scroll_up','scroll_down'): self._vim_pending=''
+        # Coordinates still describe the earlier screen until the new modal
+        # has been composed. They must not dismiss it or choose its defaults.
+        if self.overlays and not self.overlays[-1].painted: return
+        if event_type=='move' and self.hover_close_due:
+            parent=next((i for i,item in enumerate(self.overlays) if item.tag==self.hover_close_due[0]),None)
+            if parent is not None and any(item.kind=='menu' and item.rect.contains(x,y)
+                                          for item in self.overlays[parent+1:]):
+                self.hover_close_due=None
         if event_type=='move' and self.capture:
             self.dispatch('input.drag',{'x':x,'y':y}); return
         if event_type=='up':
             if self.capture: self.dispatch('input.release',{'x':x,'y':y})
             return
-        hit=self.hit_test(x,y)
+        # The active modal owns wheel input, including its opaque empty body.
+        if event_type in ('scroll_up','scroll_down') and self.overlays:
+            self.hover_due=None; self.hover_close_due=None
+            self._vim_pending=''; delta=-3 if event_type=='scroll_up' else 3
+            overlay=self.overlays[-1]
+            if overlay.kind in ('menu','theme','palette','picker','workspace','settings','confirm'):
+                self._move_overlay_selection(overlay,delta,wrap=False,scroll=True)
+            else: overlay.scroll=max(0,overlay.scroll+delta)
+            self.invalidate(); return
+        hit,blocked=self.pointer_target(x,y)
+        if blocked:
+            if event_type=='move': self.hover_due=None
+            return
+        if event_type=='down': self.hover_due=None; self.hover_close_due=None
+        if event_type=='down' and self.capture: self.finish_input_capture()
+        if event_type in ('down','scroll_up','scroll_down'): self._vim_pending=''
         if event_type in ('scroll_up','scroll_down'):
             delta=-3 if event_type=='scroll_up' else 3
-            if self.overlays:
-                overlay=self.overlays[-1]
-                if overlay.kind in ('menu','theme','palette','picker','workspace','settings','confirm'):
-                    self._move_overlay_selection(overlay,delta,wrap=False,scroll=True)
-                else: overlay.scroll=max(0,overlay.scroll+delta)
-                self.invalidate(); return
             if hit and hit.tile: self.dispatch('tile.scroll',{'tile':hit.tile.value,'delta':delta})
             return
         if event_type=='move':
             if self.overlays and self.overlays[-1].kind=='menu':
-                overlay=next((o for o in reversed(self.overlays) if o.rect.contains(x,y)),None)
+                tag=hit.payload.get('tag') if hit and hit.command=='overlay.row' else None
+                overlay=next((o for o in reversed(self.overlays) if o.tag==tag),None)
                 if overlay:
-                    index=overlay.scroll+y-overlay.list_y
+                    index=hit.payload['row']
                     if 0<=index<len(overlay.items):
                         overlay.hover=index
                         if overlay.items[index].children:
                             candidate=(overlay.tag,index)
-                            if self.hover_due is None or self.hover_due[:2]!=candidate:
-                                self.hover_due=(overlay.tag,index,time.monotonic()+self.config.get('input','submenu_delay_ms')/1000)
+                            if (self.hover_due is None or self.hover_due[:2]!=candidate
+                                    or (self.hover_due[3] is not None and not self.hover_due[3]())):
+                                self.hover_due=(overlay.tag,index,time.monotonic()+self.config.get('input','submenu_delay_ms')/1000,hit.current)
                             self.hover_close_due=None
                         else:
                             self.hover_due=None
-                            if self.overlays.index(overlay)<len(self.overlays)-1:
-                                if not self.hover_close_due or self.hover_close_due[0]!=overlay.tag:
-                                    self.hover_close_due=(overlay.tag,time.monotonic()+.40)
+                            parent=self.overlays.index(overlay)
+                            if parent<len(self.overlays)-1:
+                                children=tuple(item.tag for item in self.overlays[parent+1:])
+                                if (not self.hover_close_due or self.hover_close_due[0]!=overlay.tag
+                                        or self.hover_close_due[2]!=children
+                                        or (self.hover_close_due[3] is not None and not self.hover_close_due[3]())):
+                                    self.hover_close_due=(overlay.tag,time.monotonic()+.40,children,hit.current)
                         self.invalidate()
                 else: self.hover_due=None
             return
@@ -9070,6 +9218,7 @@ class Workspace:
 
     def handle_key(self, key: str, command: str) -> None:
         if self._closing: return
+        self.hover_due=None; self.hover_close_due=None
         self._vim_pending=''
         if self.path_paste_armed and command!='file.arm_drop':
             if command=='input.escape':
@@ -9194,6 +9343,7 @@ class Workspace:
     def handle_text(self, text: str, paste: bool = False) -> None:
         if self._closing: return
         if not text: return
+        self.hover_due=None; self.hover_close_due=None
         if self.capture: self.finish_input_capture()
         # A Vim prefix belongs to consecutive text keys in one editor context.
         # Paste, rejected readonly input and unrelated keys all end the prefix.
@@ -9289,11 +9439,12 @@ class Workspace:
             self.cue,self.cue_time,self.config.get('appearance','immersive'))
 
     def add_hit(self, rect: Rect, command: str, payload: Any = None,
-                tile: Tile | None = None, role: str = 'control', z: int = 0) -> None:
+                tile: Tile | None = None, role: str = 'control', z: int = 0,
+                *, current: Callable[[],bool] | None = None) -> None:
         if self.geometry:
             rect=rect.intersect(self.geometry.viewport)
         if rect.w>0 and rect.h>0:
-            self.hits.append(Hit(rect,command,payload,tile,'overlay' if z>=200 else role,z))
+            self.hits.append(Hit(rect,command,payload,tile,'overlay' if z>=200 else role,z,current))
 
     def frame(self, width: int, height: int) -> Canvas:
         started=time.perf_counter()
@@ -9494,7 +9645,17 @@ class Workspace:
         state.editor_viewport=viewport
         gutter=min(len(str(self.doc.line_count))+2,max(0,rect.w//3))
         textrect=Rect(rect.x+gutter,rect.y,max(0,rect.w-gutter),rect.h)
-        self.add_hit(rect,'edit.point',tile=Tile.EDIT,role='editor')
+        document_id=self.active_document_id; doc=self.doc; generation=doc.generation
+        geometry=self.geometry; ascii_only=self.config.ascii
+        def current() -> bool:
+            return (self.active_document_id==document_id and self.doc is doc and doc.generation==generation
+                    and self.geometry is geometry and self.memories[Tile.EDIT] is memory
+                    and self.config.ascii==ascii_only and self.config.get('input','tab_size')==tabs)
+        # A wheel burst can update scroll before repaint. A new press still
+        # refers to the source cells actually painted; an active drag follows
+        # live scroll through editor_position's default view instead.
+        self.add_hit(rect,'edit.point',{'view':(rect,memory.scroll,memory.scroll_x)},
+                     tile=Tile.EDIT,role='editor',current=current)
         selection=self.doc.selection
         for y in range(rect.y,rect.bottom):
             row=memory.scroll+y-rect.y
@@ -9539,6 +9700,10 @@ class Workspace:
         if not rows:
             label='(GitHub tree: F5 to load)' if self._active_state().github else '(empty workspace)'
             canvas.text(rect.x,rect.y,label,styles['muted'],10,rect,self.config.ascii); return
+        files=self.files; github=self._active_state().github; geometry=self.geometry
+        def current() -> bool:
+            return (self.files is files and self.tree_cache is rows and self.geometry is geometry
+                    and self.memories[Tile.FILESYSTEM] is memory and self._active_state().github==github)
         for offset in range(rect.h):
             i=memory.scroll+offset
             if i>=len(rows): break
@@ -9550,10 +9715,10 @@ class Workspace:
             marker=('v' if expanded else '>') if isdir else '! ' if unsafe else ' '
             label='  '*min(depth,20)+marker+' '+path.name+('/' if isdir else '')
             canvas.text(rect.x,y,label,ink,100 if selected else 10,rect,self.config.ascii)
-            self.add_hit(Rect(rect.x,y,rect.w,1),'tree.point',{'row':i},Tile.FILESYSTEM,'row')
+            self.add_hit(Rect(rect.x,y,rect.w,1),'tree.point',{'row':i},Tile.FILESYSTEM,'row',current=current)
             if isdir:
                 self.add_hit(Rect(rect.x+min(depth,20)*2,y,1,1).intersect(rect),
-                             'tree.toggle',{'row':i},Tile.FILESYSTEM,'row')
+                             'tree.toggle',{'row':i},Tile.FILESYSTEM,'row',current=current)
 
     def paint_contents(self, canvas: Canvas, rect: Rect, styles: Mapping[str,Ink]) -> None:
         rows=self.contents_rows(); memory=self.memories[Tile.CONTENTS]
@@ -9562,6 +9727,14 @@ class Workspace:
         if not rows:
             text='(no matching headings)' if memory.filter else '(no headings yet)'
             canvas.text(rect.x,rect.y,text,styles['muted'],10,rect,self.config.ascii); return
+        document_id=self.active_document_id; doc=self.doc; generation=doc.generation
+        parsed=self.parsed; collapsed=self.contents_collapsed; serial=self._contents_navigation_serial
+        filter_text=memory.filter; geometry=self.geometry
+        def current() -> bool:
+            return (self.active_document_id==document_id and self.doc is doc and doc.generation==generation
+                    and self.parsed is parsed and self.contents_collapsed is collapsed
+                    and self._contents_navigation_serial==serial and self.geometry is geometry
+                    and self.memories[Tile.CONTENTS] is memory and memory.filter==filter_text)
         for offset in range(rect.h):
             i=memory.scroll+offset
             if i>=len(rows): break
@@ -9571,19 +9744,26 @@ class Workspace:
             indent=min(heading.level-1,5)*2
             marker='>' if heading.slug in self.contents_collapsed else '-'
             canvas.text(rect.x,y,' '*indent+marker+' '+heading.title,ink,100 if selected else 10,rect,self.config.ascii)
-            self.add_hit(Rect(rect.x,y,rect.w,1),'contents.point',{'row':i},Tile.CONTENTS,'row')
-            self.add_hit(Rect(rect.x+indent,y,1,1).intersect(rect),'contents.toggle',{'row':i},Tile.CONTENTS,'row')
+            self.add_hit(Rect(rect.x,y,rect.w,1),'contents.point',{'row':i},Tile.CONTENTS,'row',current=current)
+            self.add_hit(Rect(rect.x+indent,y,1,1).intersect(rect),'contents.toggle',{'row':i},Tile.CONTENTS,'row',current=current)
 
     def paint_view(self, canvas: Canvas, rect: Rect, styles: Mapping[str,Ink]) -> None:
         self.preview_width=max(1,rect.w)
         memory=self.memories[Tile.VIEW]
         memory.scroll=max(0,min(memory.scroll,max(0,len(self.preview.rows)-1)))
+        document_id=self.active_document_id; doc=self.doc; generation=doc.generation
+        preview=self.preview; files=self.files; path=doc.path
+        github=self._active_state().github; ascii_only=self.config.ascii
+        def current() -> bool:
+            return (self.active_document_id==document_id and self.doc is doc and doc.generation==generation
+                    and self.preview is preview and preview.generation==generation and self.files is files
+                    and doc.path==path and self._active_state().github==github and self.config.ascii==ascii_only)
         selected_url=self._view_links[self._selected_link] if self._view_links and self._selected_link<len(self._view_links) else ''
         for offset in range(rect.h):
             i=memory.scroll+offset
             if i>=len(self.preview.rows): break
             row=self.preview.rows[i]; y=rect.y+offset; x=rect.x
-            self.add_hit(Rect(rect.x,y,rect.w,1),'view.point',{'row':i},Tile.VIEW,'preview')
+            self.add_hit(Rect(rect.x,y,rect.w,1),'view.point',{'row':i},Tile.VIEW,'preview',current=current)
             for span in row.spans:
                 ink=styles.get(span.role,styles['text'])
                 if span.bold or span.italic or span.strike:
@@ -9594,13 +9774,21 @@ class Workspace:
                     if span.link==selected_url: ink=HOST_SELECTED; plane=100
                 drawn=canvas.text(x,y,span.text,ink,plane,rect,self.config.ascii)
                 if span.link and self.preview.generation==self.doc.generation:
-                    self.add_hit(Rect(x,y,drawn,1).intersect(rect),'view.link',{'url':span.link},Tile.VIEW,'link')
+                    self.add_hit(Rect(x,y,drawn,1).intersect(rect),'view.link',{'url':span.link},Tile.VIEW,'link',current=current)
                 x+=drawn
                 if x>=rect.right: break
 
     def paint_overlay(self, canvas: Canvas, overlay: Overlay, stack_index: int) -> None:
         plane=200+stack_index*10
+        current=lambda:self.overlay_pointer_current(overlay,stack_index)
         width,height=canvas.width,canvas.height
+        if overlay.kind=='menu' and overlay.parent is not None and stack_index:
+            parent_tag,parent_row=overlay.parent
+            parent=self.overlays[stack_index-1]
+            if parent.tag==parent_tag:
+                # Parent width, clamped origin and visible list window may all
+                # change on resize. Follow its current painted row each frame.
+                overlay.anchor=(parent.rect.right-1,parent.list_y+parent_row-parent.scroll)
         # A modal owns input already, so on short terminals its body can use
         # the ribbon/status rows instead of hiding all operational controls.
         compact=height<8
@@ -9640,14 +9828,14 @@ class Workspace:
             title=' '+overlay.title+' '
             canvas.text(x+1,y,title,HOST_FOCUS,plane,Rect(x+1,y,max(0,w-5),1),self.config.ascii)
             canvas.text(x+w-4,y,'[x]',HOST_CHROME,plane)
-            self.add_hit(Rect(x+w-4,y,3,1),'overlay.cancel',z=plane)
+            self.add_hit(Rect(x+w-4,y,3,1),'overlay.cancel',{'tag':overlay.tag},z=plane,current=current)
         overlay.list_y=inner.y
         if overlay.kind=='menu':
-            self.paint_overlay_items(canvas,overlay,inner,plane)
+            self.paint_overlay_items(canvas,overlay,inner,plane,current=current)
         elif overlay.kind in ('palette','theme','picker','workspace','settings'):
             if overlay.editor:
                 overlay.input_y=inner.y
-                self.paint_field(canvas,overlay,Rect(inner.x,inner.y,inner.w,1),plane)
+                self.paint_field(canvas,overlay,Rect(inner.x,inner.y,inner.w,1),plane,current=current)
                 overlay.list_y=inner.y+(2 if inner.h>3 else 1)
                 if overlay.message and inner.h>3:
                     canvas.text(inner.x,inner.y+1,overlay.message,HOST_DIALOG,plane,Rect(inner.x,inner.y+1,inner.w,1),self.config.ascii)
@@ -9655,17 +9843,17 @@ class Workspace:
                 if inner.h>=4:
                     canvas.text(inner.x,inner.y,overlay.message or 'Preview: arrows · commit: Enter · cancel: Esc',HOST_DIALOG,plane,inner,self.config.ascii)
                 overlay.list_y=inner.y+(2 if inner.h>=4 else 0)
-            self.paint_overlay_items(canvas,overlay,Rect(inner.x,overlay.list_y,inner.w,max(0,inner.bottom-overlay.list_y)),plane)
+            self.paint_overlay_items(canvas,overlay,Rect(inner.x,overlay.list_y,inner.w,max(0,inner.bottom-overlay.list_y)),plane,current=current)
         elif overlay.kind=='input':
             lines=textwrap.wrap(display_text(overlay.message,self.config.ascii),max(1,inner.w))
             for offset,line in enumerate(lines[:max(0,inner.h-3)]):
                 canvas.text(inner.x,inner.y+offset,line,HOST_DIALOG,plane,inner,self.config.ascii)
             overlay.input_y=min(inner.bottom-2,inner.y+min(len(lines),max(0,inner.h-3))+1)
             overlay.input_y=max(inner.y,overlay.input_y)
-            self.paint_field(canvas,overlay,Rect(inner.x,overlay.input_y,inner.w,1),plane)
+            self.paint_field(canvas,overlay,Rect(inner.x,overlay.input_y,inner.w,1),plane,current=current)
             if inner.h>=3:
-                self.paint_button(canvas,'[ Accept: Enter ]',Rect(inner.x,inner.bottom-1,min(19,inner.w),1),'overlay.accept',plane)
-                if inner.w>20: self.paint_button(canvas,'[ Cancel: Esc ]',Rect(inner.x+20,inner.bottom-1,min(16,inner.w-20),1),'overlay.cancel',plane)
+                self.paint_button(canvas,'[ Accept: Enter ]',Rect(inner.x,inner.bottom-1,min(19,inner.w),1),'overlay.accept',plane,payload={'tag':overlay.tag},current=current)
+                if inner.w>20: self.paint_button(canvas,'[ Cancel: Esc ]',Rect(inner.x+20,inner.bottom-1,min(16,inner.w-20),1),'overlay.cancel',plane,payload={'tag':overlay.tag},current=current)
         elif overlay.kind=='confirm':
             lines=textwrap.wrap(display_text(overlay.message,self.config.ascii),max(1,inner.w))
             capacity=min(len(overlay.actions),inner.h)
@@ -9676,13 +9864,17 @@ class Workspace:
             count=min(len(lines),max(0,inner.h-capacity-1))
             for offset,line in enumerate(lines[:count]): canvas.text(inner.x,inner.y+offset,line,HOST_DIALOG,plane,inner,self.config.ascii)
             base=inner.bottom-capacity
+            actions=overlay.actions
             for offset in range(capacity):
                 i=overlay.scroll+offset; label=overlay.actions[i][0]; iy=base+offset
                 ink=HOST_SELECTED if i==overlay.index else HOST_DIALOG
                 r=Rect(inner.x,iy,inner.w,1); canvas.fill(r,ink,plane=plane)
                 prefix=('> ' if i==overlay.index else '  ') if inner.w>=3 else ''
                 canvas.text(inner.x,iy,prefix+label,ink,plane,r,self.config.ascii)
-                self.add_hit(r,'overlay.action',{'row':i},role='overlay.row',z=plane)
+                def action_current(index=i,action=actions[i]) -> bool:
+                    return (current() and overlay.actions is actions and index<len(actions)
+                            and actions[index] is action)
+                self.add_hit(r,'overlay.action',{'row':i,'tag':overlay.tag},role='overlay.row',z=plane,current=action_current)
         else:
             message=overlay.runner.output if overlay.runner else overlay.message
             if overlay.runner:
@@ -9699,18 +9891,24 @@ class Workspace:
                 canvas.text(inner.x,inner.y+offset,line,HOST_DIALOG,plane,inner,self.config.ascii)
             label='[ Cancel process: Ctrl+C ]' if self._script_active(overlay.runner) else '[ Close: Escape ]'
             command='script.cancel' if self._script_active(overlay.runner) else 'overlay.cancel'
-            if inner.h: self.paint_button(canvas,label,Rect(inner.x,inner.bottom-1,min(len(label),inner.w),1),command,plane)
+            if inner.h: self.paint_button(canvas,label,Rect(inner.x,inner.bottom-1,min(len(label),inner.w),1),command,plane,payload={'tag':overlay.tag},current=current)
+        overlay.painted=True
 
-    def paint_button(self, canvas: Canvas, text: str, rect: Rect, command: str, plane: int) -> None:
+    def paint_button(self, canvas: Canvas, text: str, rect: Rect, command: str, plane: int,
+                     *, payload: Any = None, current: Callable[[],bool] | None = None) -> None:
         canvas.fill(rect,HOST_FOCUS,plane=plane); canvas.text(rect.x,rect.y,text,HOST_FOCUS,plane,rect,self.config.ascii)
-        self.add_hit(rect,command,z=plane)
+        self.add_hit(rect,command,payload,z=plane,current=current)
 
-    def paint_overlay_items(self, canvas: Canvas, overlay: Overlay, rect: Rect, plane: int) -> None:
+    def paint_overlay_items(self, canvas: Canvas, overlay: Overlay, rect: Rect, plane: int,
+                            *, current: Callable[[],bool] | None = None) -> None:
+        owner_current=current or (lambda:self.overlay_pointer_current(overlay))
         overlay.list_y=rect.y
         overlay.list_height=rect.h
         overlay.scroll=max(0,min(overlay.scroll,max(0,len(overlay.items)-max(1,rect.h))))
         if overlay.index<overlay.scroll: overlay.scroll=overlay.index
         if overlay.index>=overlay.scroll+rect.h and rect.h: overlay.scroll=overlay.index-rect.h+1
+        items=overlay.items
+        painted_rect=overlay.rect; scroll=overlay.scroll
         for offset in range(rect.h):
             i=overlay.scroll+offset
             if i>=len(overlay.items): break
@@ -9726,9 +9924,14 @@ class Workspace:
             if i==overlay.hover and i!=overlay.index and rect.w:
                 canvas.put(rect.x,y,':',replace(HOST_DIALOG,underline=True),plane)
             if item.enabled:
-                self.add_hit(Rect(rect.x,y,rect.w,1),'overlay.row',{'row':i,'tag':overlay.tag},role='overlay.row',z=plane)
+                def row_current(index=i,item=item) -> bool:
+                    return (owner_current() and overlay.items is items and index<len(items)
+                            and items[index] is item and overlay.rect==painted_rect
+                            and overlay.scroll==scroll and overlay.list_y==rect.y and overlay.list_height==rect.h)
+                self.add_hit(Rect(rect.x,y,rect.w,1),'overlay.row',{'row':i,'tag':overlay.tag},role='overlay.row',z=plane,current=row_current)
 
-    def paint_field(self, canvas: Canvas, overlay: Overlay, rect: Rect, plane: int) -> None:
+    def paint_field(self, canvas: Canvas, overlay: Overlay, rect: Rect, plane: int,
+                    *, current: Callable[[],bool] | None = None) -> None:
         rect=rect.intersect(canvas.bounds)
         overlay.field_rect=None
         if not overlay.editor or rect.w<1 or rect.h<1: return
@@ -9747,7 +9950,12 @@ class Workspace:
             ink=HOST_SELECTED if selected else HOST_FIELD
             if x>=rect.x and x+unit.width<=rect.right: canvas.put(x,rect.y,unit.glyph,ink,plane)
             column+=unit.width
-        self.add_hit(rect,'overlay.field',role='overlay.field',z=plane)
+        owner_current=current or (lambda:self.overlay_pointer_current(overlay))
+        generation=doc.generation; scroll=overlay.field_scroll; ascii_only=self.config.ascii
+        def field_current() -> bool:
+            return (owner_current() and overlay.editor is doc and doc.generation==generation
+                    and overlay.field_scroll==scroll and overlay.field_rect==rect and self.config.ascii==ascii_only)
+        self.add_hit(rect,'overlay.field',{'tag':overlay.tag},role='overlay.field',z=plane,current=field_current)
         if overlay is self.overlays[-1]:
             cx=max(rect.x,min(rect.right-1,rect.x+cursor-overlay.field_scroll))
             self.screen_cursor=Point(x=cx,y=rect.y); self.show_cursor=True
@@ -9791,15 +9999,21 @@ class Workspace:
                 memory.scroll=max(0,min(max(0,self.doc.line_count-1),memory.scroll+delta))
                 self.drag({'x':x,'y':y}); self.invalidate()
         if self.hover_due and now>=self.hover_due[2]:
-            tag,index,_=self.hover_due; self.hover_due=None
+            tag,index,_,current=self.hover_due; self.hover_due=None
             overlay=next((o for o in self.overlays if o.tag==tag),None)
-            if overlay and overlay.hover==index and index<len(overlay.items) and overlay.items[index].children:
+            if (overlay and self.overlay_pointer_current(overlay) and (current is None or current())
+                    and overlay.hover==index and index<len(overlay.items) and overlay.items[index].children):
                 self.open_submenu(overlay,index); self.invalidate()
         if self.hover_close_due and now>=self.hover_close_due[1]:
-            tag,_=self.hover_close_due; self.hover_close_due=None
+            tag,_,children,current=self.hover_close_due; self.hover_close_due=None
             for index,overlay in enumerate(self.overlays):
                 if overlay.tag==tag:
-                    del self.overlays[index+1:]; self.invalidate(); break
+                    remaining=self.overlays[index+1:]
+                    if (self.overlay_pointer_current(overlay) and (current is None or current())
+                            and tuple(item.tag for item in remaining)==children
+                            and all(item.kind=='menu' for item in remaining)):
+                        while len(self.overlays)>index+1: self.close_overlay(False)
+                    break
         if self.store and not self._closing:
             try:
                 if now-self._last_recovery_time>=self.config.get('session','recovery_seconds'):
@@ -9939,6 +10153,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     workspace: Workspace | None=None
     reported_shutdown_error=False
     try:
+        snapshot_size=None
+        if args.snapshot:
+            match=re.fullmatch(r'(\d{1,4})x(\d{1,3})',args.snapshot)
+            if not match: raise MDBMError('--snapshot expects WIDTHxHEIGHT')
+            width,height=map(int,match.groups())
+            if not 8<=width<=400 or not 4<=height<=120: raise MDBMError('Snapshot bounds: 8..400 columns, 4..120 rows')
+            snapshot_size=(width,height)
         config=load_config(args.config)
         if args.validate_theme:
             directories=[config.base/Path(p) for p in config.get('appearance','theme_directories')]
@@ -9961,10 +10182,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.diagnostics:
             print(workspace.diagnostics_text()); return 0
         if args.snapshot:
-            match=re.fullmatch(r'(\d{1,4})x(\d{1,3})',args.snapshot)
-            if not match: raise MDBMError('--snapshot expects WIDTHxHEIGHT')
-            width,height=map(int,match.groups())
-            if not 8<=width<=400 or not 4<=height<=120: raise MDBMError('Snapshot bounds: 8..400 columns, 4..120 rows')
+            if workspace.initial_source_error: raise PathError(workspace.initial_source_error)
+            assert snapshot_size is not None
+            width,height=snapshot_size
             workspace.clock=0; workspace.session_seed=17
             workspace.frame(width,height); workspace.parse_sync(workspace.preview_width)
             snapshot=workspace.frame(width,height).plain()+'\n'

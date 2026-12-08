@@ -132,3 +132,42 @@ def test_nested_menu_rectangles_fit_after_short_resize(workspace):
         assert all(hit.rect==hit.rect.intersect(canvas.bounds) for hit in w.hits)
     w.escape(); assert len(w.overlays)==1
     w.escape(); assert not w.overlays
+
+
+def test_submenu_reanchors_after_growth_and_reveals_parent_close(workspace):
+    w=workspace; w.open_menu('Tile',anchor=(3,2)); w.frame(40,12)
+    parent=w.overlays[-1]; w.open_submenu(parent,0); child=w.overlays[-1]
+    w.frame(40,12); w.frame(120,40)
+    assert child.parent==(parent.tag,0)
+    assert child.rect.x==parent.rect.right-1
+    close=next(hit for hit in w.hits if hit.command=='overlay.cancel' and hit.payload=={'tag':parent.tag})
+    assert w.hit_test(close.rect.x,close.rect.y) is close
+    w.mouse('down',close.rect.x,close.rect.y); w.mouse('up',close.rect.x,close.rect.y)
+    assert not w.overlays
+
+
+def test_submenu_tracks_its_parent_row_when_a_taller_menu_unscrolls(workspace):
+    w=workspace; child_items=(m.MenuItem('Item','help.about'),)
+    parent=m.Overlay('menu','Long menu',items=[m.MenuItem(f'Choice {index:02}',children=child_items)
+                      for index in range(20)],index=10,scroll=10,anchor=(3,1))
+    w.push_overlay(parent); w.frame(32,6); w.open_submenu(parent,10); child=w.overlays[-1]
+    w.frame(32,6); old_y=child.anchor[1]
+    w.frame(120,40)
+    assert parent.scroll==0 and child.anchor[1]!=old_y
+    assert child.anchor==(parent.rect.right-1,parent.list_y+10)
+    assert child.rect.y==parent.list_y+10
+
+
+def test_nested_submenu_chain_retains_current_parent_geometry_through_resize(workspace):
+    w=workspace
+    leaf=m.MenuItem('Leaf','help.about')
+    root=m.Overlay('menu','Root',items=[m.MenuItem('Child',children=(m.MenuItem('Grandchild',children=(leaf,)),))],anchor=(110,35))
+    w.push_overlay(root); w.frame(120,40); w.open_submenu(root,0); w.frame(120,40)
+    child=w.overlays[-1]; w.open_submenu(child,0); grandchild=w.overlays[-1]
+    for size in ((40,12),(20,5),(8,2),(120,40),(200,50)):
+        canvas=w.frame(*size)
+        assert len(w.overlays)==3
+        for parent,submenu in ((root,child),(child,grandchild)):
+            assert submenu.anchor==(parent.rect.right-1,parent.list_y-parent.scroll)
+            assert submenu.rect==submenu.rect.intersect(canvas.bounds)
+        assert not w.registry.parity_errors(w.hits)

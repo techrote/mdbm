@@ -350,6 +350,89 @@ now apply the same visibility adjustment as vertical navigation. Wheel
 scrolling remains independent until another selection navigation key is used.
 The regression checks both navigators at full and compact terminal sizes.
 
+## Ownership of painted preview targets
+
+Preview links and source-row targets now retain a host validation callback for
+the document, source revision, local root/base path, GitHub location, display
+policy and exact preview layout that painted them. Hit testing rejects an
+obsolete target before pointer focus or selection changes, and consumes the
+cell instead of falling through to an underlying target.
+
+The reproduced race rendered a relative link from `one/source.md`, activated
+an already cached `two/source.md` before the next frame, then clicked the old
+link cells. The old handler resolved that visible link against `two/` and
+opened the wrong file. Generation checks on the new tab's valid preview did
+not identify the old hit. The new ownership check also covers asynchronous
+same-generation width reflow, where a numeric preview row can map to a
+different source line. A fresh frame creates targets for the new owner.
+Deterministic controller tests retain newer focus, selection and document state
+across tab/source/base/root/repository/policy/layout replacement and verify
+that freshly painted relative links continue to open normally.
+
+Filesystem targets likewise retain the exact completed row array and rooted
+local/remote context. Contents targets retain their parsed source, filter and
+collapse revision. The collapse revision is a transient counter, so validating
+a pointer does not copy or compare a potentially large collapsed-heading set.
+An inserted file or changed heading filter cannot silently repoint an older
+painted row to a different source.
+
+Editor press targets retain their painted viewport and scroll offsets. Wheel
+events may accumulate before the next frame; a subsequent press still refers
+to the cells on screen and starts its drag in that same coordinate system.
+Ongoing captures use live autoscroll. Document/revision/display-policy changes
+reject obsolete editor targets, while five-event wheel bursts accumulate
+normally in all four tiles. Regressions include vertical and horizontal
+pending scroll through CJK, combining text and tabs, followed by press/release.
+
+## Opaque modal controls and replacement ownership
+
+An opaque dialog now blocks pointer targets in every lower drawing layer,
+including beneath its message text, empty cells and borders. The earlier
+implementation could reuse a lower confirmation's action row under a larger
+dialog's message and apply that row number to the top confirmation. A message
+click could consequently invoke the top dialog's Overwrite action even though
+its visible button was elsewhere.
+
+Each painted modal control now belongs to its overlay. Confirmation actions
+and fields carry overlay tags; replaced picker/menu rows retain their painted
+item identity. A stale target consumes input before outside-click dismissal,
+focus changes or capture changes. A newly pushed modal also waits for its
+first composition before accepting pointer input, so coordinates from the
+previous workspace cannot dismiss or operate it. Keyboard input continues to
+reach the new dialog immediately. Live parent menu rows remain available
+through their visible submenu chain; a parent menu close dismisses that chain.
+Menu title/border cells do not masquerade as hidden scrolled rows for hover.
+
+The active modal retains wheel ownership over its opaque body, independently
+of the blocked lower controls. Real temporary-file conflict tests at 120×40
+and 40×24 verify that message clicks preserve known external bytes, dirty
+edits, focus and selection. Only a subsequent click on the visibly painted
+top Overwrite button publishes the intended edited bytes. Other regressions
+cover replaced result rows, replaced dialogs before their first frame,
+stale confirmation tags, old Edit/View targets, submenu border occlusion,
+visible parent close controls and wheel behavior.
+
+Delayed submenu opening and closing retain the painted row guard and the
+specific submenu chain that armed them. A new overlay, keyboard/text input,
+pointer press or modal wheel input cancels earlier hover intent. Entering a
+submenu, including its border, cancels an ancestor's pending close. Timers
+validate unchanged item/scroll/geometry ownership before opening or closing;
+ordinary identical redraws do not starve hover activation.
+
+The timer regression reproduced an older hover opening that removed a newly
+presented file-conflict confirmation and replaced it with a submenu. The fix
+keeps the actual conflict dialog, default Cancel choice, external bytes and
+unsaved edits intact. Separate tests cover replaced menu rows, resize, keyboard
+and wheel intent, entering child controls/borders, a changed child chain, and
+the ordinary eligible delayed-open/delayed-close paths.
+
+Open submenus now follow their parent row on every composition instead of
+keeping an absolute opening coordinate. Growing a terminal previously left
+the child overlapping the newly wider parent and hiding its close control;
+changing menu height could also detach the child from its scrolled parent row.
+The parent tag/row relationship survives nested resize chains, including
+compact layouts and a later return to full width.
+
 ## Reproducible measurements
 
 Run `python tests/measure_long_lines.py`. To compare an earlier runtime, extract

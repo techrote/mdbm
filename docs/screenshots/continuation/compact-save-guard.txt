@@ -1,0 +1,12 @@
+ MDBM  File  Edit  Tile  Navigate  [+T] 
+┌ Unsaved changes ──────────────────[x]┐
+│Save changes to notes.md before       │
+│quitting?                             │
+│                                      │
+│                                      │
+│  Save                                │
+│  Discard                             │
+│> Cancel                              │
+└──────────────────────────────────────┘
+└──────────────────────────────────────┘
+ Ready · Ctrl+P for commands      * 3:1 

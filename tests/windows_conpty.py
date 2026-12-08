@@ -94,7 +94,10 @@ class WindowsTerminal:
             environment={**os.environ,'TERM':'xterm-256color',**(env or {})}
             block=C.create_unicode_buffer('\0'.join(f'{key}={value}' for key,value in
                                                    sorted(environment.items(),key=lambda item:item[0].upper()))+'\0\0')
-            commandline=C.create_unicode_buffer(subprocess.list2cmdline([str(arg) for arg in command]))
+            # A batch entry needs cmd's outer /s quote pair preserved verbatim;
+            # list2cmdline otherwise applies another C-runtime quote layer.
+            commandline=C.create_unicode_buffer(command if isinstance(command,str) else
+                                                subprocess.list2cmdline([str(arg) for arg in command]))
             self._ok(self.api.CreateProcessW(None,commandline,None,None,False,0x00080000|0x00000400,
                                              block,str(cwd),C.byref(startup),C.byref(self.process)))
             self.reader=threading.Thread(target=self._read,name='mdbm-conpty-output',daemon=True)

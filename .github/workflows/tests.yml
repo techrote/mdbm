@@ -33,10 +33,11 @@ jobs:
           - os: macos-latest
             python: '3.13'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-python@v5
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
           cache: pip
@@ -48,7 +49,7 @@ jobs:
       - name: Require the release Markdown parser
         run: python -c "import mdbm; assert mdbm.HAVE_MDIT_PLUGINS, 'Release tests require mdit-py-plugins'"
       - name: Full regression suite
-        run: python -m pytest -q --durations=20 -o faulthandler_timeout=120 --junitxml=test-results.xml
+        run: python -m pytest -q --durations=20 -o faulthandler_timeout=${{ runner.os == 'Windows' && '120' || '0' }} --junitxml=test-results.xml
       - name: Build wheel
         run: python -m pip wheel --no-deps --wheel-dir wheelhouse .
       - name: Exercise installed entry point and all themes
@@ -60,7 +61,7 @@ jobs:
           python tests/sdist_smoke.py source-dist
       - name: Upload source archive
         if: runner.os == 'Linux' && matrix.python == '3.13'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mdbm-source-${{ github.event.pull_request.head.sha || github.sha }}
           path: source-dist/*.tar.gz
@@ -72,19 +73,19 @@ jobs:
         run: python tests/portable_smoke.py dist
       - name: Upload test evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-evidence-${{ matrix.os }}-py${{ matrix.python }}-${{ github.event.pull_request.head.sha || github.sha }}
           path: test-results.xml
       - name: Upload wheel
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: runner.os == 'Linux' && matrix.python == '3.13'
         with:
           name: mdbm-wheel-${{ github.event.pull_request.head.sha || github.sha }}
           path: wheelhouse/*.whl
       - name: Upload qualified Windows evaluator
         if: runner.os == 'Windows' && matrix.python == '3.14.10'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: MDBM-Windows-x64-${{ github.event.pull_request.head.sha || github.sha }}
           path: dist/MDBM-Windows-x64-*

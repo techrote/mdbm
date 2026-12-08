@@ -166,6 +166,16 @@ changes can still be saved while retaining the previous tab/root records.
 This prevents a failed or interrupted load from replacing a useful session
 with a lone temporary page.
 
+The same preservation applies when the previous session envelope is truncated,
+too large, unsupported or otherwise unreadable. Its original bytes remain
+untouched through autosave, a clean immediate exit and exceptional shutdown
+while only the automatic placeholder exists. A diagnostic explains that the
+session was retained. Preference-only changes remain live because they cannot
+be safely merged into an unreadable record; opening/creating/editing a document
+or changing workspace root releases the guard and saves the new session.
+An explicit fresh launch target or `--no-restore` keeps its usual replacement
+behavior. Recovery archives remain separately available.
+
 A delayed discovery result can offer Restore only while the original workspace,
 document models and edit generations, navigation, layout and modal context
 remain current. Typing, navigation, another dialog, root changes or shutdown
@@ -240,6 +250,11 @@ local document targeting. Relative legacy path spellings and their normalized
 absolute equivalents select the same file, without source reads during
 discovery. The original archive metadata stays unchanged for version checks;
 Restore and partial Discard preserve only genuinely unselected siblings.
+Workspace-root matching also follows the native case policy in startup,
+inventory, prepared Restore and direct restoration. Windows case/separator
+spellings of the same absolute root remain applicable; case-sensitive hosts
+continue distinguishing differently spelled roots. This comparison is lexical
+and does not resolve an archive's paths or alter its revision metadata.
 The original archive is consumed only after the new recovery publication
 succeeds. A failed load, validation, capacity check, sibling publication or
 current publication retains the original archive. Restore is held while file
@@ -445,6 +460,13 @@ do not modify the live workspace's navigation. This prevents accumulated
 Unicode headings, directory expansions or long filters from making a session
 unreadable or crowding unsaved source out of a recovery manifest.
 
+Selecting that prefix first bounds candidates by a conservative encoded-size
+minimum, then applies the exact JSON budget. Large accumulated key sets do not
+require sorting thousands of keys that cannot fit. The earliest excluded key
+continues to block later keys, so a shorter later key never changes the
+deterministic sorted-prefix contract. Unicode escaping, duplicate values and
+the 4,096-item ceiling retain their previous results.
+
 Quit and Change workspace root recheck the complete current document set after
 each asynchronous save. A document created or first edited while another save
 runs receives its own Save / Discard / Cancel choice before the action can close
@@ -466,8 +488,21 @@ when its replacement cannot be published, and ownership is released after the
 attempts. A completed explicit Discard is final: a later session-write failure
 does not recreate that discarded text.
 
+The process-crash regression suite terminates a real child process immediately
+before and after blob or manifest replacement, and before and after source
+creation/replacement. On restart it checks the complete old or new content,
+archive identity, blob reachability and kernel-owner reclamation. A concurrent
+follower continues publishing a different workspace through the primary's
+death and replacement. These cases exercise abrupt process termination without
+Python cleanup; they do not simulate power failure or storage hardware behavior.
+
 Final persistence failures are reported on standard error and make an otherwise
 normal CLI exit return code 2. An original terminal exception is preserved;
 KeyboardInterrupt still returns 130 and reports the failed component instead
 of claiming the latest unsaved text was retained. Interrupted startup loading
 keeps its existing session-preservation guard during these final writes.
+An accepted source Save that first reports an error or disk conflict during
+the final drain is included with its destination in the shutdown report, even
+when recovery successfully retains that document's text. Failures already
+displayed and handled while the application was open do not invalidate a later
+successful explicit Discard and exit.

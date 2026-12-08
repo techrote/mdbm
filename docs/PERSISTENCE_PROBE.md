@@ -97,3 +97,35 @@ simulate arbitrary hostile filesystem mutation, start concurrent OS processes,
 or prove durability across power loss. Dedicated regression tests cover those
 separate boundaries, including cross-process ownership and versioned recovery
 selection. A long run should supplement those tests, not replace them.
+
+## Navigation metadata comparison
+
+`tools/navigation_persistence_benchmark.py` separately measures construction of
+session metadata for long-lived workspaces with accumulated navigation keys:
+
+```sh
+PYTHONHASHSEED=0 python tools/navigation_persistence_benchmark.py \
+  --baseline BASELINE_COMMIT --candidate CANDIDATE_COMMIT \
+  --output /tmp/mdbm-navigation-comparison.json
+```
+
+Both `mdbm.py` files are read from Git and frozen before import. The report
+records each full runtime SHA-256 and Git revision, the helper's own SHA-256,
+dependency versions, hash seed and exact selection-function source. The
+default workload has 32 documents, each retaining 20,000 distinct keys with
+100 Unicode characters per key. Document IDs and source text are fixed. After
+one warmup per runtime, five samples alternate baseline/candidate ordering.
+`--documents`, `--keys`, `--unicode-characters` and `--samples` vary the bounded
+workload; at least three samples are required.
+
+Every sample must retain the same whole-session encoded bytes. The final
+comparison requires byte-equivalent baseline/candidate sessions, unchanged
+live key sets and unchanged document identities/source text. Private state is
+disabled and its absence is checked. The temporary workspace and frozen source
+copies are removed after the comparison; the JSON report remains. This measures
+metadata construction, excluding disk writes, parsing, terminal rendering and
+network work. Hash seed and machine load affect timings.
+
+The recorded [navigation-prefix comparison](verification/navigation-persistence-prefix-2026-12-08.json)
+contains the baseline/candidate identities, all sample times and correctness
+checks for the bounded sorted-prefix change.

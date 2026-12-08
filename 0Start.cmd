@@ -1,16 +1,15 @@
 @echo off
-setlocal
-cd /d "%~dp0"
-if exist ".runtime\python.exe" (
-  ".runtime\python.exe" mdbm.py %*
-  exit /b
-)
-if not exist ".venv\Scripts\python.exe" (
-  echo Run 1Setup.cmd first to create the environment and install dependencies.
-  pause
-  exit /b 1
-)
-".venv\Scripts\python.exe" mdbm.py %*
+setlocal EnableExtensions DisableDelayedExpansion
+if exist "%~dp0.runtime\python.exe" goto :portable
+if not exist "%~dp0.venv\Scripts\python.exe" goto :missing
+"%~dp0.venv\Scripts\python.exe" -I "%~dp0mdbm.py" %*
 set "rc=%errorlevel%"
 if not "%rc%"=="0" pause
 exit /b %rc%
+:portable
+"%~dp0.runtime\python.exe" -I "%~dp0mdbm.py" %*
+exit /b %errorlevel%
+:missing
+echo Run 1Setup.cmd first to create the environment and install dependencies.
+pause
+exit /b 1
