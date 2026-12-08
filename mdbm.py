@@ -486,6 +486,20 @@ def quantize(colour: str, depth: str) -> str:
     return min(choices, key=lambda c: sum((a-b)**2 for a,b in zip(value, rgb(c))))
 
 
+@functools.lru_cache(maxsize=4096)
+def relative_luminance(colour: str) -> float:
+    """Linear sRGB luminance used for resolved text-contrast checks."""
+    channels=[channel/255 for channel in rgb(colour)]
+    linear=[channel/12.92 if channel<=.04045 else ((channel+.055)/1.055)**2.4
+            for channel in channels]
+    return .2126*linear[0]+.7152*linear[1]+.0722*linear[2]
+
+
+def contrast_ratio(foreground: str, background: str) -> float:
+    low,high=sorted((relative_luminance(foreground),relative_luminance(background)))
+    return (high+.05)/(low+.05)
+
+
 def noise32(x: int, y: int, seed: int = 0) -> int:
     v = ((x*0x1f123bb5) ^ (y*0x5f356495) ^ seed) & 0xffffffff
     v ^= v >> 16
@@ -1536,6 +1550,15 @@ class ThemePainter:
                     values[prop] = palette[values[prop][9:]]
             if ctx.high_contrast:
                 values['dim'] = False
+                if role in BASE_STYLES:
+                    # Literal colours and a light theme's accent palette must
+                    # not become dark text on the forced black background.
+                    # Check the colour the selected terminal depth will emit.
+                    foreground=values.get('fg','#ffffff')
+                    values['bg']='#000000'
+                    if contrast_ratio(quantize(foreground,ctx.depth),'#000000')<7:
+                        foreground='#ffffff'
+                    values['fg']=foreground
             styles[role] = Ink(**values)
         result = (styles,hidden,shown,self.theme.fallbacks['ascii']['glyph'])
         if len(self._style_cache)>32:
@@ -1842,12 +1865,18 @@ class DocumentModel:
         self._baseline=self._hash(); self._hash_generation=0; self._current_hash=self._baseline
         self.undo_stack: collections.deque[EditDelta]=collections.deque()
         self.redo_stack: collections.deque[EditDelta]=collections.deque()
-        self.undo_bytes=0; self.max_chars=16*1024*1024
+        self.undo_bytes=0; self.max_chars=16*1024*1024; self.max_bytes=16*1024*1024
         self.readonly=False
         self.diagnostics: list[str]=[]
 
     def _hash(self) -> str:
-        return hashlib.sha256(self.text.encode('utf-8')).hexdigest()
+        encoded=self.text.encode('utf-8'); self._utf8_bytes=len(encoded)
+        return hashlib.sha256(encoded).hexdigest()
+
+    @property
+    def encoded_size(self) -> int:
+        """Actual UTF-8 Save size, including preserved newline convention/BOM."""
+        return self._utf8_bytes+(self.line_count-1)*(len(self.newline.encode('utf-8'))-1)+(3 if self.bom else 0)
 
     @property
     def digest(self) -> str:
@@ -1902,11 +1931,22 @@ class DocumentModel:
         selection=self.selection
         return self.text[selection[0]:selection[1]] if selection else ''
 
+    def _check_edit_budget(self, length: int, source_bytes: int, newlines: int) -> None:
+        # Legacy recovery or a reduced budget can expose an oversized buffer.
+        # Permit edits that shrink it so the user can bring it back under cap.
+        if length>self.max_chars and length>len(self.text):
+            raise MDBMError('Document edit exceeds the configured size budget.')
+        encoded_bytes=source_bytes+newlines*(len(self.newline.encode('utf-8'))-1)+(3 if self.bom else 0)
+        if encoded_bytes>self.max_bytes and encoded_bytes>self.encoded_size:
+            raise MDBMError('Document edit exceeds the encoded UTF-8 size budget.')
+
     def _replace(self, start: int, end: int, inserted: str) -> None:
         if self.readonly: raise MDBMError('GitHub document is read-only. Open a local file to edit.')
-        if len(self.text)-(end-start)+len(inserted)>self.max_chars:
-            raise MDBMError('Document edit exceeds the configured size budget.')
-        self.text=self.text[:start]+inserted+self.text[end:]
+        deleted=self.text[start:end]
+        source_bytes=self._utf8_bytes-len(deleted.encode('utf-8'))+len(inserted.encode('utf-8'))
+        newlines=self.line_count-1-deleted.count('\n')+inserted.count('\n')
+        self._check_edit_budget(len(self.text)-(end-start)+len(inserted),source_bytes,newlines)
+        self.text=self.text[:start]+inserted+self.text[end:]; self._utf8_bytes=source_bytes
         # An O(lines) compact integer index, not a list of copied source lines.
         lo=bisect.bisect_right(self._line_starts,start)
         hi=bisect.bisect_right(self._line_starts,end)
@@ -1921,7 +1961,9 @@ class DocumentModel:
                       cursor: int | None = None, anchor: int | None = None) -> None:
         start,end=max(0,min(len(self.text),start)),max(0,min(len(self.text),end))
         if end<start: start,end=end,start
-        after=start+len(inserted) if cursor is None else cursor
+        length=len(self.text)-(end-start)+len(inserted)
+        after=max(0,min(length,start+len(inserted) if cursor is None else cursor))
+        anchor=None if anchor is None else max(0,min(length,anchor))
         delta=EditDelta(start,self.text[start:end],inserted,self.cursor,self.anchor,after,anchor)
         if delta.deleted==delta.inserted:
             self.cursor=max(0,min(len(self.text),after)); self.anchor=anchor; return
@@ -1931,6 +1973,21 @@ class DocumentModel:
         while self.undo_stack and (self.undo_bytes>MAX_UNDO_BYTES or len(self.undo_stack)>MAX_UNDO_STEPS):
             self.undo_bytes-=self.undo_stack.popleft().size
 
+    def replace_all(self, needle: str, value: str) -> int:
+        """Replace nonoverlapping literal matches as one bounded undo step."""
+        if self.readonly: raise MDBMError('GitHub document is read-only.')
+        if not needle: raise MDBMError('Find text must not be empty.')
+        count=self.text.count(needle)
+        if not count: return 0
+        # A small search term and a large replacement can otherwise allocate
+        # gigabytes before replace_range gets to enforce the document cap.
+        length=len(self.text)+count*(len(value)-len(needle))
+        source_bytes=self._utf8_bytes+count*(len(value.encode('utf-8'))-len(needle.encode('utf-8')))
+        newlines=self.line_count-1+count*(value.count('\n')-needle.count('\n'))
+        self._check_edit_budget(length,source_bytes,newlines)
+        self.replace_range(0,len(self.text),self.text.replace(needle,value),cursor=0)
+        return count
+
     def insert(self, text: str, sanitize: bool = True) -> None:
         text=clean_paste(text) if sanitize else text
         start,end=self.selection or (self.cursor,self.cursor)
@@ -1939,16 +1996,18 @@ class DocumentModel:
     def undo(self) -> bool:
         if self.readonly: raise MDBMError('GitHub document is read-only.')
         if not self.undo_stack: return False
-        d=self.undo_stack.pop(); self.undo_bytes-=d.size
+        d=self.undo_stack[-1]
         self._replace(d.start,d.start+len(d.inserted),d.deleted)
+        self.undo_stack.pop(); self.undo_bytes-=d.size
         self.cursor=d.before_cursor; self.anchor=d.before_anchor; self.redo_stack.append(d)
         return True
 
     def redo(self) -> bool:
         if self.readonly: raise MDBMError('GitHub document is read-only.')
         if not self.redo_stack: return False
-        d=self.redo_stack.pop()
+        d=self.redo_stack[-1]
         self._replace(d.start,d.start+len(d.deleted),d.inserted)
+        self.redo_stack.pop()
         self.cursor=d.after_cursor; self.anchor=d.after_anchor; self.undo_stack.append(d); self.undo_bytes+=d.size
         return True
 
@@ -2301,17 +2360,19 @@ class SafeFiles:
         try: send2trash(str(p))
         except Exception as exc: raise PathError('Trash failed; no permanent-delete fallback: '+display_text(exc)) from None
 
-    def entries(self, path: Path) -> list[tuple[Path,bool,bool]]:
+    def entries(self, path: Path, cancelled: Callable[[],bool] | None = None) -> list[tuple[Path,bool,bool]]:
         p=self.resolve(path,allow_root=True)
         try:
             with os.scandir(p) as it:
                 result=[]
-                for item in it:
+                for index,item in enumerate(it):
+                    if index%64==0 and cancelled and cancelled(): raise CancelledWork()
                     if item.name in ('.mdbm','.git','__pycache__','.pytest_cache','.venv') or item.name.startswith('.mdbm-save-'):
                         continue
                     symlink=item.is_symlink() or getattr(Path(item.path),'is_junction',lambda:False)()
                     result.append((Path(item.path),item.is_dir(follow_symlinks=False),symlink))
                     if len(result)>=20000: break
+            if cancelled and cancelled(): raise CancelledWork()
             return sorted(result,key=lambda v:(not v[1],v[0].name.casefold()))
         except OSError as exc: raise PathError(display_text(exc)) from None
 
@@ -2373,8 +2434,10 @@ _JSON_WHITESPACE = re.compile(r'[ \t\r\n]+')
 
 class StateFileLock:
     """Kernel lock on a persistent inode; the guard file is never unlinked."""
-    def __init__(self, path: Path, blocking: bool = False):
+    def __init__(self, path: Path, blocking: bool = False,
+                 *, cancelled: Callable[[],bool] | None = None):
         self.fd: int | None=None
+        if cancelled is not None and cancelled(): raise CancelledWork()
         if path.is_symlink() or getattr(path,'is_junction',lambda:False)():
             raise MDBMError('State guards must not be links.')
         # Guard filenames may be tampered with externally. On POSIX a FIFO
@@ -2389,10 +2452,20 @@ class StateFileLock:
             os.lseek(fd,0,os.SEEK_SET)
             if os.name=='posix':
                 import fcntl
-                fcntl.flock(fd,fcntl.LOCK_EX|(0 if blocking else fcntl.LOCK_NB))
+                if cancelled is None:
+                    fcntl.flock(fd,fcntl.LOCK_EX|(0 if blocking else fcntl.LOCK_NB))
+                else:
+                    while True:
+                        if cancelled(): raise CancelledWork()
+                        try:
+                            fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB); break
+                        except OSError as exc:
+                            if not blocking or exc.errno not in (errno.EACCES,errno.EAGAIN): raise
+                            time.sleep(.025)
             elif os.name=='nt':
                 import msvcrt
                 while True:
+                    if cancelled is not None and cancelled(): raise CancelledWork()
                     try:
                         msvcrt.locking(fd,msvcrt.LK_NBLCK,1); break
                     except OSError as exc:
@@ -2730,10 +2803,18 @@ class StateStore:
             if not metadata_only:
                 hydrated=[]
                 for item in docs:
+                    if cancelled is not None and cancelled(): raise CancelledWork()
                     blob=self._blob_path(item['content'])
-                    with self._open_recovery_regular(blob) as stream: raw=stream.read(item['bytes']+1)
-                    if len(raw)!=item['bytes'] or hashlib.sha256(raw).hexdigest()!=item['digest']:
+                    chunks=[]; size=0; digest=hashlib.sha256()
+                    with self._open_recovery_regular(blob) as stream:
+                        while size<=item['bytes']:
+                            if cancelled is not None and cancelled(): raise CancelledWork()
+                            chunk=stream.read(min(65536,item['bytes']+1-size))
+                            if not chunk: break
+                            chunks.append(chunk); size+=len(chunk); digest.update(chunk)
+                    if size!=item['bytes'] or digest.hexdigest()!=item['digest']:
                         raise MDBMError('Recovery text failed its integrity check.')
+                    raw=b''.join(chunks); chunks.clear()
                     hydrated.append(dict(item,text=raw.decode('utf-8')))
                 if record.get('source_schema')=='mdbm-recovery/1.0':
                     record={**hydrated[0],'schema':'mdbm-recovery/1.0','root':record.get('root'),
@@ -2761,34 +2842,36 @@ class StateStore:
             raise MDBMError('Persistence unavailable; recovery access rejected.')
 
     def read_recovery(self, name: str, max_bytes: int, *,
-                      expected_metadata: Mapping[str,Any] | None = None) -> dict[str,Any]:
+                      expected_metadata: Mapping[str,Any] | None = None,
+                      cancelled: Callable[[],bool] | None = None) -> dict[str,Any]:
         self._require_recovery_enabled()
         # A Restore intent refers to the revision inspected in the confirmation
         # dialog, not whatever another instance published before this worker
         # reached the disk. Keep the comparison and hydration in one guard.
-        with StateFileLock(self.directory/'recovery.guard',True):
+        with StateFileLock(self.directory/'recovery.guard',True,cancelled=cancelled):
             if (expected_metadata is not None and
-                    self._read_recovery(name,max_bytes,True)!=expected_metadata):
+                    self._read_recovery(name,max_bytes,True,cancelled)!=expected_metadata):
                 raise MDBMError('Recovery archive changed since inspection; refresh inventory.')
-            return self._read_recovery(name,max_bytes)
+            return self._read_recovery(name,max_bytes,cancelled=cancelled)
 
     def recovery_metadata(self, name: str, max_bytes: int, *,
                           cancelled: Callable[[],bool] | None = None) -> dict[str,Any]:
         self._require_recovery_enabled()
-        with StateFileLock(self.directory/'recovery.guard',True):
+        with StateFileLock(self.directory/'recovery.guard',True,cancelled=cancelled):
             return self._read_recovery(name,max_bytes,True,cancelled)
 
-    def inspect_recovery_revision(self, name: str, max_bytes: int
+    def inspect_recovery_revision(self, name: str, max_bytes: int, *,
+                                  cancelled: Callable[[],bool] | None = None
                                   ) -> tuple[dict[str,Any] | None,str,tuple[int,int,int,int,int] | None]:
         """Inspect readable or damaged archives with one guarded identity."""
         self._require_recovery_enabled()
-        with StateFileLock(self.directory/'recovery.guard',True):
+        with StateFileLock(self.directory/'recovery.guard',True,cancelled=cancelled):
             try: revision=self._recovery_revision(name)
             except (MDBMError,OSError,UnicodeError,ValueError) as exc:
                 # Do not offer a destructive action for a missing, special,
                 # inaccessible, or otherwise unidentifiable directory entry.
                 return None,display_text(exc),None
-            try: return self._read_recovery(name,max_bytes,True),'',revision
+            try: return self._read_recovery(name,max_bytes,True,cancelled),'',revision
             except (MDBMError,OSError,UnicodeError,ValueError) as exc:
                 return None,display_text(exc),revision
 
@@ -3847,11 +3930,15 @@ class GitHubCache:
         self.memory_sizes: dict[str, int] = {}
         self.memory_bytes = 0
         self.lock = threading.RLock()
+        self.disk_lock = threading.RLock()
         self.closed = False
 
     def close(self) -> None:
         with self.lock:
             self.closed = True
+        # Drain any accepted disk publication before the state owner is
+        # released. Memory-only UI readers never wait on this disk lock.
+        with self.disk_lock:
             self.store = None
 
     @staticmethod
@@ -3870,28 +3957,46 @@ class GitHubCache:
         if GITHUB_CACHE_ENTRIES<=0: return
         self.memory[key]=record; self.memory_sizes[key]=size; self.memory_bytes+=size
 
-    def get(self, key: str) -> dict[str, Any] | None:
+    def peek(self, key: str) -> dict[str, Any] | None:
+        """Read memory only; safe for rendering and event handlers."""
         with self.lock:
             if self.closed: return None
-            record = self.memory.get(key)
+            record=self.memory.get(key)
             if record is not None:
                 self.memory.move_to_end(key)
-                return record
+            return record
+
+    def get(self, key: str) -> dict[str, Any] | None:
+        record=self.peek(key)
+        if record is not None: return record
+        with self.disk_lock:
+            with self.lock:
+                if self.closed: return None
+                record=self.memory.get(key)
+                if record is not None:
+                    self.memory.move_to_end(key); return record
             if self.store is not None:
                 record = self.store.read(self._name(key), self.record_limit)
-            if not isinstance(record, dict) or record.get("schema") != "mdbm-github-cache/2" or record.get("key") != key:
-                return None
-            timestamp = record.get("timestamp")
-            body = record.get("body")
-            if type(timestamp) not in (int, float) or not 0 < timestamp < time.time() + 3600:
-                return None
-            try:
-                encoded = json.dumps(body, ensure_ascii=True, sort_keys=True).encode("utf-8")
-                size = len(json.dumps(record, ensure_ascii=True, separators=(',',':')).encode('utf-8'))
-            except (TypeError, ValueError, RecursionError, UnicodeError):
-                return None
-            if size>self.record_limit or hashlib.sha256(encoded).hexdigest() != record.get("digest"):
-                return None
+        if not isinstance(record, dict) or record.get("schema") != "mdbm-github-cache/2" or record.get("key") != key:
+            return None
+        timestamp = record.get("timestamp")
+        body = record.get("body")
+        if type(timestamp) not in (int, float) or not 0 < timestamp < time.time() + 3600:
+            return None
+        try:
+            encoded = json.dumps(body, ensure_ascii=True, sort_keys=True).encode("utf-8")
+            size = len(json.dumps(record, ensure_ascii=True, separators=(',',':')).encode('utf-8'))
+        except (TypeError, ValueError, RecursionError, UnicodeError):
+            return None
+        if size>self.record_limit or hashlib.sha256(encoded).hexdigest() != record.get("digest"):
+            return None
+        with self.lock:
+            if self.closed: return None
+            # A network completion may have published a fresher memory value
+            # while the disk record was read/validated. Do not replace it.
+            newer=self.memory.get(key)
+            if newer is not None:
+                self.memory.move_to_end(key); return newer
             self._remember(key,record,size)
             return record
 
@@ -3933,9 +4038,10 @@ class GitHubCache:
             size=len(json.dumps(record,ensure_ascii=True,separators=(',',':')).encode('utf-8'))
         except (TypeError, ValueError, RecursionError, UnicodeError): return
         if size>self.record_limit: return
-        with self.lock:
-            if self.closed: return
-            self._remember(key,record,size)
+        with self.disk_lock:
+            with self.lock:
+                if self.closed: return
+                self._remember(key,record,size)
             # Cache failure must not turn a successful remote read into an error.
             try: self._persist(key,record,size)
             except (OSError,ValueError,MDBMError): pass
@@ -4129,27 +4235,48 @@ class GitHubClient:
         payload,source=self._get(key,refresh,download,lambda body:self._directory_entries(body,path))
         return self._directory_entries(payload,path),source
 
-    def cached_directory(self, loc: GitHubLocation, path: str = '') -> tuple[GitHubEntry,...] | None:
+    def cached_directory(self, loc: GitHubLocation, path: str = '', *,
+                         memory_only: bool = False) -> tuple[GitHubEntry,...] | None:
         if not loc.ref: return None
         path=_path(path); key=github_cache_key('directory',loc,path)
-        cached=self.cache.get(key)
+        cached=self.cache.peek(key) if memory_only else self.cache.get(key)
         try: return self._directory_entries(cached.get('body') if cached else None,path)
         except GitHubError: return None
 
 
-def directory_markdown(loc: GitHubLocation, entries: tuple[GitHubEntry, ...]) -> str:
-    """Synthetic read-only index containing navigable relative Markdown links."""
+def directory_markdown(loc: GitHubLocation, entries: tuple[GitHubEntry, ...],
+                       max_bytes: int = 16*1024*1024) -> str:
+    """Synthetic index with byte limits applied before escaping each link."""
+    if len(entries)>1000: raise GitHubError('GitHub directory exceeds the entry budget.')
     title = f"{loc.owner}/{loc.repo} / {loc.path + '/' if loc.path else ''}"
-    lines = ["# " + title, "", f"GitHub branch `{loc.ref}` · read-only directory", ""]
+    lines = ["# " + title + "\n\n", f"GitHub branch `{loc.ref}` · read-only directory\n\n"]
     if loc.path:
-        lines.append("- [Parent directory](../)")
+        lines.append("- [Parent directory](../)\n")
+    if not entries:
+        lines.append("(No Markdown documents or subdirectories.)\n")
+    used=sum(len(line.encode('utf-8')) for line in lines)
+    if used>max_bytes: raise GitHubError('GitHub directory header exceeds the document size budget.')
+    # Percent-encoded hrefs can triple UTF-8 bytes, and Markdown label escaping
+    # expands brackets again. Account for those sizes using bounded source
+    # names before constructing any of the escaped/encoded result strings.
+    safe=frozenset(b'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~')
+    sizes=[]
     for entry in entries:
+        name=entry.name; raw=name.encode('utf-8')
+        escapes=name.count('\\')+name.count('[')+name.count(']')
+        encoded=len(raw)+2*sum(byte not in safe for byte in raw)
+        sizes.append(7+len(raw)+escapes+encoded+(2 if entry.directory else 0))
+    marker='\n(Directory listing truncated to the document size limit; use the Filesystem tree to browse remaining entries.)\n'
+    truncated=used+sum(sizes)>max_bytes
+    limit=max_bytes-len(marker.encode('utf-8')) if truncated else max_bytes
+    if used>limit: raise GitHubError('GitHub directory header exceeds the document size budget.')
+    for entry,size in zip(entries,sizes):
+        if used+size>limit: break
         name = entry.name.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
         target = urllib.parse.quote(entry.name, safe="-._~") + ("/" if entry.directory else "")
-        lines.append(f"- [{name + ('/' if entry.directory else '')}]({target})")
-    if not entries:
-        lines.append("(No Markdown documents or subdirectories.)")
-    return "\n".join(lines) + "\n"
+        lines.append(f"- [{name + ('/' if entry.directory else '')}]({target})\n"); used+=size
+    if truncated: lines.append(marker)
+    return ''.join(lines)
 
 
 @dataclass(frozen=True, slots=True)
@@ -4700,6 +4827,71 @@ def search_document_snapshots(snapshots: Sequence[DocumentSearchSnapshot], needl
     return items,truncated
 
 
+def scan_filesystem_tree(files: SafeFiles, expanded: frozenset[str],
+                         cancelled: Callable[[],bool] | None = None) -> tuple[list[tuple[Path,int,bool,bool]],list[str]]:
+    """Read a rooted, bounded tree without touching mutable controller state."""
+    rows: list[tuple[Path,int,bool,bool]]=[]; diagnostics: list[str]=[]
+    def visit(path: Path, depth: int) -> None:
+        if cancelled and cancelled(): raise CancelledWork()
+        if depth>32 or len(rows)>=20000: return
+        try: entries=files.entries(path,cancelled)
+        except PathError as exc: diagnostics.append(str(exc)); return
+        for index,(child,directory,symlink) in enumerate(entries):
+            if index%64==0 and cancelled and cancelled(): raise CancelledWork()
+            rows.append((child,depth,directory,symlink))
+            if len(rows)>=20000: return
+            if directory and not symlink and child.relative_to(files.root).as_posix() in expanded:
+                visit(child,depth+1)
+    visit(files.root,0)
+    return rows,diagnostics
+
+
+class FilesystemTreeWorker:
+    """One replaceable read request/result, independent of durable disk writes."""
+    def __init__(self):
+        self.condition=threading.Condition()
+        self.pending: tuple[Any,...] | None=None; self.result: tuple[Any,...] | None=None
+        self.current=''; self.stopped=False
+        self.thread=threading.Thread(target=self._run,name='MDBM-filesystem',daemon=True)
+        self.thread.start()
+
+    def request(self, request_id: str, files: SafeFiles, expanded: frozenset[str]) -> None:
+        with self.condition:
+            if self.stopped: return
+            self.current=request_id; self.result=None
+            self.pending=(request_id,files,expanded); self.condition.notify()
+
+    def cancel(self, request_id: str) -> None:
+        with self.condition:
+            if self.current==request_id:
+                self.current=''; self.pending=None; self.result=None
+
+    def _run(self) -> None:
+        while True:
+            with self.condition:
+                self.condition.wait_for(lambda:self.pending is not None or self.stopped)
+                if self.stopped: return
+                job=self.pending; self.pending=None
+            assert job is not None
+            request_id,files,expanded=job
+            cancelled=lambda:self.stopped or self.current!=request_id
+            try: result: Any=scan_filesystem_tree(files,expanded,cancelled)
+            except CancelledWork: continue
+            except Exception as exc: result=display_text(exc)
+            with self.condition:
+                if not cancelled(): self.result=(request_id,result)
+                self.condition.notify_all()
+
+    def poll(self) -> tuple[Any,...] | None:
+        with self.condition:
+            result=self.result; self.result=None; return result
+
+    def close(self) -> None:
+        with self.condition:
+            self.stopped=True; self.current=''; self.pending=None; self.result=None; self.condition.notify()
+        if self.thread is not threading.current_thread(): self.thread.join(timeout=.1)
+
+
 class DocumentSearchWorker:
     """A cancellable search with bounded pending and completion slots."""
     def __init__(self):
@@ -4945,6 +5137,8 @@ class Workspace:
         self.app: Application | None=None; self.worker: PreviewWorker | None=None
         self.io_worker: SerialIOWorker | None=None
         self.github_worker: GitHubIOWorker | None=None
+        self.tree_worker: FilesystemTreeWorker | None=None
+        self._tree_request: tuple[str,SafeFiles,frozenset[str]] | None=None
         self._pending_github: set[tuple[Any,...]]=set()
         self._pending_saves: dict[str,Path]={}; self._pending_opens: set[str]=set()
         self._open_serial=0
@@ -4974,6 +5168,7 @@ class Workspace:
         self._startup_recovery_active: Path | None=None
         self._startup_recovery_cancel: Any=None
         self._startup_recovery_fence: tuple[Any,...] | None=None
+        self._recovery_reads: dict[str,tuple[Overlay,StateStore | None,SafeFiles,Any]]={}
         self.script_runner: ScriptRunner | None=None; self.script_task: asyncio.Task | None=None
         self._register_commands()
         if restore and self.store and self.config.get('session','restore'):
@@ -5044,7 +5239,7 @@ class Workspace:
 
     def _make_document_state(self, doc: DocumentModel, document_id: str | None = None,
                              record: Mapping[str,Any] | None = None) -> OpenDocumentState:
-        doc.max_chars=self.files.max_bytes
+        doc.max_chars=self.files.max_bytes; doc.max_bytes=self.files.max_bytes
         ident=document_id if isinstance(document_id,str) and re.fullmatch(r'[0-9a-f]{32}',document_id) else uuid.uuid4().hex
         state=OpenDocumentState(ident,doc)
         if record is not None:
@@ -5091,7 +5286,7 @@ class Workspace:
                     if g_H is None or not g_H.ref: continue
                     if g_H.directory:
                         listing=self.github.cached_directory(g_H,g_H.path)
-                        source=directory_markdown(g_H,listing) if listing is not None else None
+                        source=directory_markdown(g_H,listing,self.files.max_bytes) if listing is not None else None
                     else: source=self.github.cached_document(g_H)
                     doc=DocumentModel(source if source is not None else
                                       '# GitHub document not cached\n\nPress F5 to fetch this read-only document.\n')
@@ -5213,9 +5408,16 @@ class Workspace:
             self._recovery_queued_signature=None
 
     def _recovery_io(self, work: Callable[[],Any], done: Callable[[Any],None],
-                     owner: Overlay | None = None) -> None:
+                     owner: Overlay | None = None, *, cancelled: Any = None) -> None:
         """Serialize inventory work with persistence when the UI worker exists."""
         def complete(value: Any, error: BaseException | None) -> None:
+            if cancelled is not None and owner is not None:
+                self._cancel_obsolete_recovery_reads()
+                self._recovery_reads.pop(owner.tag,None)
+                if cancelled.is_set():
+                    if owner in self.overlays:
+                        self.overlays.remove(owner); self.invalidate()
+                    return
             if getattr(self,'_closing',False) or getattr(self,'_shutting_down',False):
                 if error is not None: self.diagnostics.append('Recovery operation failed: '+display_text(error))
                 return
@@ -5235,12 +5437,36 @@ class Workspace:
                 self.info('Recovery rejected',display_text(exc))
         if hasattr(self,'submit_io'):
             accepted=self.submit_io('recovery-action-'+uuid.uuid4().hex,work,complete)
-            if accepted is False and owner is not None and self.overlays and self.overlays[-1] is owner:
-                self.close_overlay(False)
+            if accepted is False:
+                if cancelled is not None and owner is not None:
+                    cancelled.set(); self._recovery_reads.pop(owner.tag,None)
+                if owner is not None and self.overlays and self.overlays[-1] is owner:
+                    self.close_overlay(False)
         else:
             try: value=work()
             except (MDBMError,OSError,UnicodeError,ValueError) as exc: complete(None,exc)
             else: complete(value,None)
+
+    def _recovery_read(self, read: Callable[[Callable[[],bool]],Any],
+                       done: Callable[[Any],None], owner: Overlay) -> None:
+        """Cancel obsolete reads without interrupting accepted archive writes."""
+        import threading
+        cancelled=threading.Event(); previous_cancel=owner.cancel
+        self._recovery_reads[owner.tag]=(owner,self.store,self.files,cancelled)
+        def cancel() -> None:
+            cancelled.set()
+            if previous_cancel is not None: previous_cancel()
+        owner.cancel=cancel
+        def work() -> Any:
+            if cancelled.is_set(): raise CancelledWork()
+            return read(cancelled.is_set)
+        self._recovery_io(work,done,owner,cancelled=cancelled)
+
+    def _cancel_obsolete_recovery_reads(self) -> None:
+        for owner,store,files,cancelled in tuple(self._recovery_reads.values()):
+            if (self._closing or self._shutting_down or self.store is not store or self.files is not files
+                    or not self.overlays or self.overlays[-1] is not owner):
+                cancelled.set()
 
     @staticmethod
     def _recovery_records(record: Mapping[str,Any]) -> list[dict[str,Any]]:
@@ -5366,13 +5592,16 @@ class Workspace:
         loading=Overlay('picker','Loading recovery snapshot',message='Esc cancels restoration; the saved snapshot is retained.',
                         items=[MenuItem('Reading and checking saved text…',enabled=False)])
         self.push_overlay(loading)
-        def prepare() -> tuple[dict[str,Any],tuple[DocumentModel,...]]:
-            record=store.read_recovery(name,files.max_bytes,expected_metadata=metadata)
+        def prepare(cancelled: Callable[[],bool]) -> tuple[dict[str,Any],tuple[DocumentModel,...]]:
+            record=store.read_recovery(name,files.max_bytes,expected_metadata=metadata,cancelled=cancelled)
             if record.get('root')!=str(files.root): raise MDBMError('Recovery belongs to a different workspace.')
             records=self._recovery_records(record)
             if not records or len(records)>MAX_OPEN_DOCUMENTS: raise MDBMError('Recovery document set is invalid.')
-            models=tuple(self._document_from_recovery(item,files) for item in records)
-            return record,models
+            models=[]
+            for item in records:
+                if cancelled(): raise CancelledWork()
+                models.append(self._document_from_recovery(item,files))
+            return record,tuple(models)
         def restored(prepared: tuple[dict[str,Any],tuple[DocumentModel,...]]) -> None:
             if getattr(self,'_closing',False) or getattr(self,'_shutting_down',False): return
             self.close_overlay(False)
@@ -5399,7 +5628,7 @@ class Workspace:
                 self._recovery_io(lambda:store.write('recovery-'+uuid.uuid4().hex+'.json',remainder),publish)
             else: publish()
         self.status('Loading recovery snapshot…')
-        self._recovery_io(prepare,restored,loading)
+        self._recovery_read(prepare,restored,loading)
 
     def _discard_recovery_snapshot(self, name: str, metadata: Mapping[str,Any], active: Path | None,
                                    inventory: bool = False) -> None:
@@ -5437,19 +5666,20 @@ class Workspace:
         keyset=(offset==0 or (offset%RECOVERY_PAGE_SIZE==0 and
                             len(cursors)==offset//RECOVERY_PAGE_SIZE))
         before=cursors[-1] if cursors and keyset else None
-        def read_page() -> dict[str,Any]:
+        def read_page(cancelled: Callable[[],bool]) -> dict[str,Any]:
             if keyset:
                 # A shrinking aggregate count cannot suppress older pages:
                 # fetch one extra item as a continuation sentinel.
-                page=store.recovery_inventory(0,RECOVERY_PAGE_SIZE+1,before=before)
+                page=store.recovery_inventory(0,RECOVERY_PAGE_SIZE+1,before=before,cancelled=cancelled)
                 page['has_more']=len(page['entries'])>RECOVERY_PAGE_SIZE
                 page['entries']=page['entries'][:RECOVERY_PAGE_SIZE]
                 page['offset']=offset; page['limit']=RECOVERY_PAGE_SIZE
             else:
-                page=store.recovery_inventory(offset)
+                page=store.recovery_inventory(offset,cancelled=cancelled)
                 page['has_more']=page['offset']+page['limit']<page['total']
             for item in page['entries']:
-                try: record=store.recovery_metadata(item['name'],maximum)
+                if cancelled(): raise CancelledWork()
+                try: record=store.recovery_metadata(item['name'],maximum,cancelled=cancelled)
                 except (MDBMError,OSError,UnicodeError,ValueError) as exc:
                     item['error']=display_text(exc)
                     continue
@@ -5506,7 +5736,7 @@ class Workspace:
                 overlay.title=f'Recovery inventory · {first}–{last} of {page["total"]}'
             overlay.message=f'{page["bytes"]/1048576:.1f} / {page.get("storage_limit",store.recovery_storage_limit)/1048576:.0f} MiB · Newest first · Enter inspects · Esc closes'
             self.invalidate()
-        self._recovery_io(read_page,display,overlay)
+        self._recovery_read(read_page,display,overlay)
 
     def inspect_recovery(self, name: str) -> None:
         if not self.store: return
@@ -5514,8 +5744,8 @@ class Workspace:
         loading=Overlay('picker','Inspecting recovery snapshot',message='Esc cancels inspection.',
                         items=[MenuItem('Reading saved document details…',enabled=False)])
         self.push_overlay(loading)
-        def load() -> tuple[dict[str,Any] | None,str,tuple[int,int,int,int,int] | None]:
-            return store.inspect_recovery_revision(name,maximum)
+        def load(cancelled: Callable[[],bool]) -> tuple[dict[str,Any] | None,str,tuple[int,int,int,int,int] | None]:
+            return store.inspect_recovery_revision(name,maximum,cancelled=cancelled)
         def display(result: tuple[dict[str,Any] | None,str,tuple[int,int,int,int,int] | None]) -> None:
             self.close_overlay(False)
             record,error,revision=result
@@ -5528,7 +5758,7 @@ class Workspace:
                             expected_unreadable=revision),lambda value:self.show_recovery_inventory())))
                 self.confirm('Unreadable recovery snapshot',display_text(name)+'\n'+error+
                              '\nDiscard permanently removes this recovery archive; source files are unchanged.',actions,default=len(actions)-1)
-        self._recovery_io(load,display,loading)
+        self._recovery_read(load,display,loading)
 
     def cleanup_recovery(self) -> None:
         if not self.store: return
@@ -5551,6 +5781,7 @@ class Workspace:
         path=record.get('path')
         if path is not None and not isinstance(path,str): raise MDBMError('Recovery path is invalid.')
         doc=DocumentModel(text,files.resolve(path) if path else None)
+        doc.max_chars=files.max_bytes; doc.max_bytes=files.max_bytes
         doc._baseline=baseline; doc.fingerprint=fingerprint_from_json(record.get('fingerprint'))
         doc.newline=record.get('newline','\n') if record.get('newline') in ('\n','\r\n','\r') else '\n'
         doc.bom=record.get('bom') is True
@@ -5703,6 +5934,7 @@ class Workspace:
 
     def dispatch(self, command: str, payload: Any = None) -> None:
         if self._closing: return
+        self._vim_pending=''
         before=self.doc.generation; old_doc=self.doc
         try:
             self.registry.invoke(command,payload)
@@ -5724,7 +5956,8 @@ class Workspace:
             self.layout=self._maximized_layout; self._maximized_layout=None
         previous=self.layout
         self.layout=reduce_layout(self.layout,action,value)
-        if self.layout.focus!=previous.focus: self.emit('focus-change')
+        if self.layout.focus!=previous.focus:
+            self._vim_pending=''; self.emit('focus-change')
         elif action=='swap': self.emit('tile-swap')
         elif action=='hide': self.emit('tile-hide')
         else: self.emit('tile-show')
@@ -5864,8 +6097,9 @@ class Workspace:
 
     def _bind_document_state(self, state: OpenDocumentState, emit: bool = True) -> None:
         self._open_serial=getattr(self,'_open_serial',0)+1
+        self._vim_pending=''
         if hasattr(self,'_pending_fragment'): self._pending_fragment=None
-        self.active_document_id=state.id; self.doc=state.doc; self.doc.max_chars=self.files.max_bytes
+        self.active_document_id=state.id; self.doc=state.doc; self.doc.max_chars=self.files.max_bytes; self.doc.max_bytes=self.files.max_bytes
         for tile in (Tile.EDIT,Tile.VIEW,Tile.CONTENTS): self.memories[tile]=state.memories[tile]
         self.contents_collapsed=state.contents_collapsed
         if state.parsed is None or state.preview is None:
@@ -5882,7 +6116,7 @@ class Workspace:
             else None)
         state.requested_parse=self.requested_parse
         self._selected_link=state.selected_link; self._view_links=list(state.view_links)
-        if hasattr(self,'tree_cache'): self.tree_cache=None
+        if hasattr(self,'tree_cache'): self._invalidate_tree()
         if hasattr(self,'_dirty_known'): self._dirty_known=self.doc.dirty
         if emit:
             self.emit('file-activate'); self.invalidate()
@@ -6070,7 +6304,7 @@ class Workspace:
 
     def set_document(self, doc: DocumentModel, clear_recovery: bool = True) -> None:
         state=self._active_state()
-        doc.generation=self.doc.generation+1; doc.max_chars=self.files.max_bytes
+        doc.generation=self.doc.generation+1; doc.max_chars=self.files.max_bytes; doc.max_bytes=self.files.max_bytes
         state.doc=doc; state.github=None
         state.memories={Tile.EDIT:TileMemory(),Tile.VIEW:TileMemory(),Tile.CONTENTS:TileMemory()}
         state.contents_collapsed=set(); state.parsed=None; state.preview=None
@@ -6152,7 +6386,7 @@ class Workspace:
             resolved=self.github.resolve(loc)
             if resolved.directory:
                 entries,source=self.github.directory(resolved,resolved.path,refresh)
-                text=directory_markdown(resolved,entries)
+                text=directory_markdown(resolved,entries,files.max_bytes)
             else:
                 text,source=self.github.document(resolved,refresh)
             if resolved.path or not resolved.directory:
@@ -6194,7 +6428,7 @@ class Workspace:
                     self.status('GitHub document cached; close a tab and reopen it.',True); return
                 current=self._append_document(doc,activate=activate)
                 current.github=replace(resolved,fragment='')
-            self.tree_cache=None
+            self._invalidate_tree()
             if activate:
                 if focus_view: self.set_layout('focus',Tile.VIEW)
                 if resolved.fragment: self.request_fragment(resolved.fragment)
@@ -6227,7 +6461,7 @@ class Workspace:
             if active is None or active.key[:3]!=loc.key[:3]: return
             if error: raise GitHubError('GitHub directory failed: '+display_text(error))
             if expand: self.memories[Tile.FILESYSTEM].expanded.add(tree_key)
-            self.tree_cache=None
+            self._invalidate_tree()
             self.invalidate()
             self.status('GitHub directory '+(relative or '/')+
                         (' refreshed' if refresh else ' opened')+' · '+str(value))
@@ -6350,6 +6584,8 @@ class Workspace:
         source=self._active_state()
         if source.github is None: raise MDBMError('Open a GitHub document before creating a local copy.')
         self._require_new_document_slot()
+        if source.doc._utf8_bytes>self.files.max_bytes:
+            raise MDBMError('GitHub source exceeds the configured local file size budget.')
         doc=DocumentModel(source.doc.text)
         doc.cursor=source.doc.cursor; doc.anchor=source.doc.anchor
         # No disk version exists, including for an empty remote document.
@@ -6389,7 +6625,7 @@ class Workspace:
         new_files=SafeFiles(path,self.files.max_bytes)
         new_files.protected_paths=(self.config.path('application','state_directory').absolute(),)
         def perform() -> None:
-            self.files=new_files; self.tree_cache=None
+            self.files=new_files; self._invalidate_tree()
             self.memories[Tile.FILESYSTEM]=TileMemory(); self.documents=[]
             state=self._make_document_state(DocumentModel()); state.placeholder=True; self.documents.append(state)
             self._bind_document_state(state)
@@ -6476,7 +6712,7 @@ class Workspace:
             assert result is not None
             fingerprint,digest=result
             doc.path=path; doc._baseline=digest; doc.fingerprint=fingerprint
-            self.tree_cache=None
+            self._invalidate_tree()
             if self._shutting_down or self._closing: return
             self.emit('save-success')
             if doc.dirty:
@@ -6542,6 +6778,30 @@ class Workspace:
         except RuntimeError:
             coro.close(); self.status('This command requires the interactive event loop.',True); return None
 
+    def _invalidate_tree(self) -> None:
+        self.tree_cache=None
+        if self._tree_request and self.tree_worker:
+            self.tree_worker.cancel(self._tree_request[0])
+        self._tree_request=None
+
+    def _poll_tree(self) -> None:
+        if not self.tree_worker: return
+        result=self.tree_worker.poll()
+        if result is None: return
+        request_id,payload=result; pending=self._tree_request
+        if pending is None or pending[0]!=request_id: return
+        self._tree_request=None
+        _,files,expanded=pending
+        if (files is not self.files or expanded!=frozenset(self.memories[Tile.FILESYSTEM].expanded)
+                or self._active_state().github is not None or self._closing or self._shutting_down):
+            self.invalidate(); return
+        if isinstance(payload,str):
+            self.tree_cache=[];self.status('Filesystem scan failed: '+payload,True);return
+        self.tree_cache,diagnostics=payload
+        if diagnostics:
+            self.diagnostics.extend(diagnostics);self.status('Filesystem: '+diagnostics[0],True)
+        self.invalidate()
+
     def tree_rows(self) -> list[tuple[Path | PurePosixPath,int,bool,bool]]:
         if self.tree_cache is not None: return self.tree_cache
         rows=[]; expanded=self.memories[Tile.FILESYSTEM].expanded
@@ -6549,8 +6809,11 @@ class Workspace:
         if loc is not None:
             def remote_visit(directory: str, depth: int) -> None:
                 if depth>32 or len(rows)>=20000: return
-                entries=self.github.cached_directory(loc,directory)
-                if entries is None: return
+                entries=self.github.cached_directory(loc,directory,memory_only=True)
+                if entries is None:
+                    if self.github_worker:
+                        self._load_github_directory(loc,directory)
+                    return
                 for entry in entries:
                     path=PurePosixPath('/')/entry.path
                     rows.append((path,depth,entry.directory,False))
@@ -6560,17 +6823,19 @@ class Workspace:
             remote_visit('',0)
             self.tree_cache=rows
             return rows
-        def visit(path: Path, depth: int) -> None:
-            if depth>32 or len(rows)>=20000: return
-            try: entries=self.files.entries(path)
-            except PathError as exc: self.diagnostics.append(str(exc)); return
-            for p,isdir,symlink in entries:
-                rows.append((p,depth,isdir,symlink))
-                if len(rows)>=20000: return
-                key=self._tree_key(p)
-                if isdir and not symlink and key in expanded: visit(p,depth+1)
-        visit(self.files.root,0); self.tree_cache=rows
-        return rows
+        if self.tree_worker:
+            if self._closing or self._shutting_down: return []
+            frozen=frozenset(expanded);pending=self._tree_request
+            if pending is None or pending[1] is not self.files or pending[2]!=frozen:
+                if pending: self.tree_worker.cancel(pending[0])
+                request_id=uuid.uuid4().hex
+                self._tree_request=(request_id,self.files,frozen)
+                self.tree_worker.request(request_id,self.files,frozen)
+            return []
+        # Explicit snapshots and headless callers retain deterministic reads.
+        self.tree_cache,diagnostics=scan_filesystem_tree(self.files,frozenset(expanded))
+        self.diagnostics.extend(diagnostics)
+        return self.tree_cache
 
     def selected_path(self) -> Path | PurePosixPath | None:
         rows=self.tree_rows(); memory=self.memories[Tile.FILESYSTEM]
@@ -6589,11 +6854,11 @@ class Workspace:
             key=self._tree_key(p)
             if loc is not None and key not in memory.expanded:
                 relative=p.relative_to(PurePosixPath('/')).as_posix()
-                if self.github.cached_directory(loc,relative) is None:
+                if self.github.cached_directory(loc,relative,memory_only=True) is None:
                     self._load_github_directory(loc,relative,expand=True); return
             if key in memory.expanded: memory.expanded.remove(key)
             else: memory.expanded.add(key)
-            self.tree_cache=None
+            self._invalidate_tree()
         elif not toggle_only:
             if loc is not None:
                 relative=p.relative_to(PurePosixPath('/')).as_posix()
@@ -6903,19 +7168,30 @@ class Workspace:
 
     def replace_dialog(self) -> None:
         if self.doc.readonly: raise MDBMError('GitHub documents are read-only.')
+        state=self._active_state(); doc=state.doc; generation=doc.generation
+        def require_source() -> None:
+            # A background Save conflict may activate a different tab above
+            # this dialog. Cancelling that conflict must not redirect Replace.
+            if (self._closing or self._shutting_down or self._state_by_id(state.id) is not state
+                    or state.doc is not doc or self.doc is not doc or doc.generation!=generation):
+                raise MDBMError('The document changed; start Replace again.')
         def have_needle(needle: str) -> None:
+            require_source()
             if not needle: self.status('Find text must not be empty.',True); return
             self.search_term=needle
             def have_replacement(value: str) -> None:
+                require_source()
                 self.search_replacement=value
-                count=self.doc.text.count(needle)
+                count=doc.text.count(needle)
                 def one() -> None:
-                    if not self.doc.selection or self.doc.selected_text()!=needle:
-                        if not self.doc.find(needle): self.status('Text not found.'); return
-                    self.doc.insert(value); self.requested_parse=None; self.ensure_caret_visible()
+                    require_source()
+                    if not doc.selection or doc.selected_text()!=needle:
+                        if not doc.find(needle): self.status('Text not found.'); return
+                    doc.insert(value); self.requested_parse=None; self.ensure_caret_visible()
                 def all_() -> None:
-                    self.doc.replace_range(0,len(self.doc.text),self.doc.text.replace(needle,value),cursor=0)
-                    self.requested_parse=None; self.ensure_caret_visible(); self.status(f'Replaced {count} occurrences.')
+                    require_source()
+                    replaced=doc.replace_all(needle,value)
+                    self.requested_parse=None; self.ensure_caret_visible(); self.status(f'Replaced {replaced} occurrences.')
                 self.confirm('Replace',f'{count} literal occurrence(s). Replacement can be undone.',
                              [('Replace next',one),('Replace all',all_),('Cancel',None)],default=2)
             self.request_text('Replace with',self.search_replacement,have_replacement)
@@ -6953,7 +7229,7 @@ class Workspace:
             p,depth,isdir,symlink=rows[memory.row]; key=self._tree_key(p)
             if direction=='right' and isdir and key not in memory.expanded: self.tree_activate(toggle_only=True)
             elif direction=='left':
-                if key in memory.expanded: memory.expanded.remove(key); self.tree_cache=None
+                if key in memory.expanded: memory.expanded.remove(key); self._invalidate_tree()
                 else:
                     for i in range(memory.row-1,-1,-1):
                         if rows[i][1]<depth: memory.row=i; break
@@ -6989,7 +7265,7 @@ class Workspace:
     def refresh_tree(self) -> None:
         state=self._active_state()
         if state.github is None:
-            self.tree_cache=None; self.invalidate(); return
+            self._invalidate_tree(); self.invalidate(); return
         self.refresh_github()
         if self.layout.focus==Tile.FILESYSTEM:
             rows=self.tree_rows()
@@ -7101,6 +7377,7 @@ class Workspace:
 
     def toggle_profile(self) -> None:
         profile='vim' if self.config.get('input','profile')=='standard' else 'standard'
+        self._vim_pending=''
         self.config.data['input']['profile']=profile; self.vim_mode='normal' if profile=='vim' else 'insert'
         self.emit('mode-change'); self.status('Keyboard profile: '+profile)
 
@@ -7221,6 +7498,7 @@ class Workspace:
     # Modal surfaces, ribbon, delayed nested menus and theme transactions
     # -------------------------------------------------------------------------
     def push_overlay(self, overlay: Overlay) -> None:
+        self._vim_pending=''
         if self.path_paste_armed:
             self.path_paste_armed=False
             self.status('File-path capture cancelled · dialog opened')
@@ -7396,6 +7674,7 @@ class Workspace:
             overlay.editor.move_to(cell_to_offset(overlay.editor.text,column,self.config.ascii))
 
     def escape(self) -> None:
+        self._vim_pending=''
         if self.path_paste_armed:
             self.path_paste_armed=False
             self.status('File-path capture cancelled')
@@ -7573,6 +7852,7 @@ class Workspace:
 
     def mouse(self, event_type: str, x: int, y: int, button: str = 'left', shift: bool = False) -> None:
         if self._closing: return
+        if event_type in ('down','scroll_up','scroll_down'): self._vim_pending=''
         if event_type=='move' and self.capture:
             self.dispatch('input.drag',{'x':x,'y':y}); return
         if event_type=='up':
@@ -7680,6 +7960,7 @@ class Workspace:
 
     def handle_key(self, key: str, command: str) -> None:
         if self._closing: return
+        self._vim_pending=''
         if self.path_paste_armed and command!='file.arm_drop':
             if command=='input.escape':
                 self.escape(); return
@@ -7808,6 +8089,11 @@ class Workspace:
     def handle_text(self, text: str, paste: bool = False) -> None:
         if self._closing: return
         if not text: return
+        # A Vim prefix belongs to consecutive text keys in one editor context.
+        # Paste, rejected readonly input and unrelated keys all end the prefix.
+        if (text!='g' or paste or self.overlays or self.layout.focus!=Tile.EDIT
+                or self.config.get('input','profile')!='vim' or self.vim_mode=='insert'):
+            self._vim_pending=''
         if self.overlays:
             overlay=self.overlays[-1]
             if overlay.editor:
@@ -7882,7 +8168,7 @@ class Workspace:
             self.copy_selection(); self.doc.anchor=None; self.vim_mode='normal'
         elif key==':': self.open_palette()
         elif key=='g':
-            if getattr(self,'_vim_pending','')=='g': self.move_doc('top'); self._vim_pending=''
+            if self._vim_pending=='g': self.move_doc('top',selecting); self._vim_pending=''
             else: self._vim_pending='g'; self.status('g · press g again for document start')
         self.emit('mode-change')
 
@@ -8124,6 +8410,9 @@ class Workspace:
 
     def paint_tree(self, canvas: Canvas, rect: Rect, styles: Mapping[str,Ink]) -> None:
         rows=self.tree_rows(); memory=self.memories[Tile.FILESYSTEM]
+        if not rows and self._tree_request is not None:
+            canvas.text(rect.x,rect.y,'Loading filesystem…',styles['muted'],10,rect,self.config.ascii)
+            return
         memory.row=max(0,min(memory.row,max(0,len(rows)-1)))
         memory.scroll=max(0,min(memory.scroll,max(0,len(rows)-1)))
         if not rows:
@@ -8323,8 +8612,10 @@ class Workspace:
     # =========================================================================
     def tick_once(self, now: float | None = None) -> None:
         self._cancel_obsolete_startup_recovery()
+        self._cancel_obsolete_recovery_reads()
         self._poll_io()
         if self.github_worker: self._poll_io(self.github_worker)
+        self._poll_tree()
         now=time.monotonic() if now is None else now
         elapsed=max(0,min(.25,now-self.last_tick)); self.last_tick=now
         if self.terminal_focused: self.clock+=elapsed
@@ -8393,6 +8684,7 @@ class Workspace:
         self.worker=PreviewWorker(); self.search_worker=DocumentSearchWorker()
         self.io_worker=SerialIOWorker()
         self.github_worker=GitHubIOWorker()
+        self.tree_worker=FilesystemTreeWorker()
         def ready() -> None:
             self.last_tick=time.monotonic()
             self._start_startup_recovery(); self.create_task(self.ticker())
@@ -8402,11 +8694,14 @@ class Workspace:
                 self.app.run(pre_run=ready,set_exception_handler=False)
         finally:
             self._shutting_down=True
+            if self.tree_worker:
+                self.tree_worker.close(); self.tree_worker=None; self._tree_request=None
             self._cancel_obsolete_startup_recovery()
             self.github.close()
             if self.github_worker:
                 self.github_worker.close(); self.github_worker=None
             self._pending_github.clear()
+            self._cancel_obsolete_recovery_reads()
             if self.worker: self.worker.close()
             if self.search_worker: self.search_worker.close()
             if self.io_worker:

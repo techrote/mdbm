@@ -96,6 +96,52 @@ layout timing varies widely on this shared host, these are diagnostic samples,
 not proof of a universal throughput or latency ratio. See the exact-source
 `parse-cancellation-balanced-2026-12-08.json` record.
 
+## Local filesystem discovery and remote cache reads
+
+Interactive local tree discovery now uses a dedicated read worker with one
+running request, one replaceable pending request and one result. It captures
+the rooted `SafeFiles` object and an immutable expanded-directory set. Refresh,
+tab/root changes and file publication invalidate the request; completion checks
+the same root, expansion snapshot, request ID and current local/remote context
+before publishing rows. Loading rows expose no file-action hit targets and keep
+the earlier row/scroll selection until the replacement listing arrives.
+The ordered save/recovery worker remains independent, so a held directory read
+does not delay accepted file saves.
+
+Scans retain the existing 20,000-row and depth-32 limits and refuse traversal of
+symlinks/junctions. They check cancellation while enumerating, including hidden
+entries, and while assembling the tree. Individual OS reads and sorting may
+still finish before cancellation is observed. Shutdown discards queued reads
+and ignores late results; no read completion can write document or state data.
+Headless snapshots keep synchronous, deterministic discovery.
+
+The 20,000-file probe alternates five synchronous and background discoveries
+of the same temporary local directory. Median scan-containing frame time was
+192.723 ms (maximum 553.891 ms). Background enqueue-frame median was 10.172 ms
+(maximum 26.637 ms); while discovery ran, 46 input/frame samples had median
+9.642 ms, p95 87.303 ms and maximum 126.808 ms. Background discovery itself took
+median 303.821 ms, demonstrating that responsiveness is separate from total
+work completion. The shared-host measurement excludes file creation, native
+terminal delivery and network filesystems. Run
+`python tests/measure_tree_responsiveness.py`; the exact runtime hash and all
+values are retained in `tree-responsiveness-2026-12-08.json`.
+
+GitHub tree rendering and expansion checks now consult only in-memory cache
+records. A cold interactive directory queues a read on the existing network
+lane, which can satisfy it from the intact disk cache without making a network
+request. Headless rendering does not trigger implicit requests. Cache memory
+locking is separate from disk reading, JSON validation, eviction, publication
+and fsync. Cache close still drains accepted disk publication before releasing
+the state owner. Deterministic held-I/O tests prove that memory reads/rendering
+remain available during disk reads/writes and that close prevents late writes.
+
+The filesystem interleavings cover blocked enumeration alongside typing,
+frames and saves; replacement/cancellation; stale roots, expansions, remote
+tabs and shutdown; explicit retry after failure; and late-result rejection.
+Ten existing POSIX PTY tests passed with the worker enabled in the real event
+loop, alongside the new controlled tests. Native Windows terminal behavior is
+qualified separately.
+
 ## Reproducible measurements
 
 Run `python tests/measure_long_lines.py`. To compare an earlier runtime, extract

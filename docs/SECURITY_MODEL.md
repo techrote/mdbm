@@ -18,6 +18,12 @@ Theme bytes ≤1 MiB; named objects ≤4096; nesting/reference depth ≤16; inhe
 
 Files and recovery have explicit size limits. Undo uses bounded edit deltas rather than unbounded full-document snapshots. Background parsing has one running job and a latest-generation request, not an unbounded queue. Script output has a fixed byte budget while the pipe continues to drain.
 
+Editor mutations enforce the configured UTF-8 file budget before changing the
+buffer, including preserved CRLF endings and a UTF-8 BOM. Replace All computes
+its resulting byte and character sizes before allocating the replacement text.
+Rejected edits leave text and undo/redo history intact. A previously oversized
+buffer can still be reduced, including after restoring older recovery data.
+
 Recovery v3 accepts at most 32 documents, each within the configured UTF-8
 source-byte limit, and a manifest at most 16 MiB. The pool accounts for both
 manifests and content blobs, with a limit of
@@ -111,6 +117,14 @@ GitHub browsing is a separate, explicitly read-only source type; no remote URL b
 
 Remote document models reject all mutations. Workspace Save/Save As, mutation commands and remote-tree rename/trash/mkdir are explicitly blocked; paste and Vim edit paths are guarded in addition to the document-level check. Remote content is cached as key-checked, size-bounded, integrity-hashed private JSON in the existing state store, not under the local workspace tree. Explicit refresh may use stale cache on network failure; it never overwrites a local file. The cache and session restoration store public Markdown as local plaintext. The public GitHub API has rate limits and availability constraints; no authenticated GitHub reading or writing is provided by this implementation.
 
+Synthetic directory indexes preflight UTF-8 label escaping and percent-encoded
+href sizes before constructing link strings. The generated document stays within
+the configured file budget, with a visible truncation marker when necessary;
+cached session restoration uses the same bound. The separately cached tree
+retains the bounded directory listing. Creating an editable local copy checks
+the source byte count before allocating a new document, including for sources
+loaded under an older or larger budget.
+
 ### GitHub concurrency and cache identity
 
 Interactive GitHub reads have a dedicated serial worker with eight accepted
@@ -136,16 +150,6 @@ Cache writes are best effort; unavailable storage does not discard a successful
 remote read. These limits describe encoded cache payloads, not Python object
 overhead, active document memory or the recovery pool.
 
-### Coordinating open buffers and file operations
-
-Queued/running file opens reserve their source path and enclosing directory
-against Rename/Move and Trash, just as pending saves do. A delayed move/trash
-callback belongs to the original rooted `SafeFiles` instance. Rename also rejects
-a destination already represented by another open buffer, including a retained
-buffer whose file was removed externally. These checks prevent an asynchronous
-open from attaching to an already moved path and prevent two document identities
-from silently acquiring the same destination.
-
 Remote directory rows are virtual POSIX paths, independent of the host's local
 path flavour. Repository names such as `C:notes.md` cannot become drive-relative
 Windows filesystem paths. CLI URL requests start after the terminal and bounded
@@ -158,3 +162,28 @@ container levels and 100,000 structural members before transport data is used.
 Malformed/incomplete responses can use an intact, semantically valid stale
 cache. A valid envelope hash alone does not admit a cache body of the wrong
 source type, directory, reference or document encoding.
+
+Tree rendering and expansion checks use memory-only cache lookups. Cold
+interactive listings queue work on the bounded GitHub lane; disk reads,
+validation, eviction and publication do not hold the memory-reader lock. Cache
+shutdown first refuses new memory reads/publications, then drains accepted disk
+publication before releasing its StateStore reference. This preserves the
+no-late-write ownership boundary while keeping rendering independent of disk
+latency. Headless rendering does not start implicit network requests.
+
+Local interactive filesystem scans likewise run on a dedicated read worker,
+independent of durable file/state writes. Results belong to an exact rooted
+SafeFiles object, expanded-directory snapshot and request ID; root changes,
+remote-tab activation, refresh and shutdown reject obsolete completions. The
+worker performs no mutations. Symlink/junction and depth/row limits remain in
+force; opaque OS reads are not claimed to be forcibly interruptible.
+
+### Coordinating open buffers and file operations
+
+Queued/running file opens reserve their source path and enclosing directory
+against Rename/Move and Trash, just as pending saves do. A delayed move/trash
+callback belongs to the original rooted `SafeFiles` instance. Rename also rejects
+a destination already represented by another open buffer, including a retained
+buffer whose file was removed externally. These checks prevent an asynchronous
+open from attaching to an already moved path and prevent two document identities
+from silently acquiring the same destination.

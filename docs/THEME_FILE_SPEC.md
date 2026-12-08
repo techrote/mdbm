@@ -14,6 +14,15 @@ Palette values are `#rrggbb` or a reference to another palette entry. Ramps have
 
 Host semantic roles include background, text, muted, border, title, accent, code, heading, link, quote, table, diagnostic, tree, gutter and status. States are focused, active, previous, hover, pressed, selected, disabled, dirty, caution, destructive, busy, success, warning and error. Selection, cursor, focused outline, menus and confirmations always receive a host-safe protected treatment regardless of styling.
 
+High contrast forces the host content roles, including syntax tokens, onto a
+black background, removes dimming, and retains a theme foreground only when its
+resolved/quantized sRGB contrast reaches 7:1. Otherwise the foreground becomes
+white. Literal and inherited style colors follow the same rule. This uses the
+[W3C luminance/contrast calculation](https://www.w3.org/WAI/WCAG22/Understanding/contrast-enhanced.html)
+as a reference-palette check; terminal palette remapping, fonts and physical
+display behavior still require native accessibility review. Monochrome output
+keeps emphasis and emits no foreground/background color instructions.
+
 ## Geometry and slots
 
 Geometry accepts `outer` [top,right,bottom,left], `border`, `divider`, `spacer`, each bounded. Effective sizes obey host minimum-content limits and user maxima; user additions shrink before theme requests. Themes cannot set tile visibility, ordering or split ratios.

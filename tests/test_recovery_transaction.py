@@ -1216,9 +1216,18 @@ def test_closed_primary_cannot_publish_unleased_recovery_in_a_successor_session(
     successor=m.StateStore(tmp_path/'state')
     try:
         assert successor.enabled and successor.owns_lock
-        original={p.name:p.read_bytes() for p in successor.directory.iterdir()}
+        def snapshot():
+            result={}
+            for path in successor.directory.iterdir():
+                if path.name.endswith('.guard'):
+                    # Windows' live byte-range lock correctly denies a second
+                    # reader. Observe its identity/metadata without unlocking it.
+                    st=path.stat(); result[path.name]=(st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns)
+                else: result[path.name]=path.read_bytes()
+            return result
+        original=snapshot()
         first.write(first.recovery_name,bundle(tmp_path,['late stale work']))
         first.write('session.json',{'schema':'mdbm-session/2.0','root':'stale'})
-        assert {p.name:p.read_bytes() for p in successor.directory.iterdir()}==original
+        assert snapshot()==original
         assert not first.enabled and first.read('lock.json') is None
     finally: successor.close()

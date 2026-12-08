@@ -66,6 +66,8 @@ During a session, use **Ctrl+O** or **File → Open GitHub Markdown URL** and en
 
 To edit remote content, choose **File → Create editable local copy**. MDBM opens a separate unsaved local tab and keeps the original GitHub tab available for reading and refresh. The copy participates in recovery and unsaved-change prompts immediately, including when its source is empty. **Save As** then chooses a destination inside the local workspace using the ordinary overwrite and open-document conflict checks. This action does not write to GitHub.
 
+Generated directory indexes obey the configured document size limit, including escaped link labels and URLs. If an index is shortened, a visible note directs you to the **Filesystem** tree for the remaining entries. An existing source that exceeds the current local file limit must be opened under a larger limit before it can become an editable copy.
+
 A private application cache in the configured `.mdbm` state directory makes repeat opens faster and provides a stale/offline fallback. Cache freshness is ten minutes; F5 forces a network attempt, preserving available cached content when the GitHub API is unreachable. Session restore reopens cached remote tabs without network access. GitHub requests use a separate bounded background worker while the interactive UI is active, so a slow network read does not hold up local saves. Loads preserve newer edits, dialog focus and tab choices; closing a tab or changing the workspace prevents its pending result from taking over. At most eight requests are accepted at once, and repeated opens of the same pending document are combined. Cache payloads are limited to 128 entries, 32 MiB in memory and 64 MiB on disk; oldest disposable cache entries may be evicted, while local documents and recovery snapshots are retained.
 
 **Current limitations:** Public GitHub repositories only; HTTPS only; GitHub Contents API rate limits apply, and very large files that the Contents API does not return in Base64 cannot be opened. Only Markdown documents and directories open internally; binary files and scripts are not fetched or executed. Private repositories, credentials, commits/PR editing and GitHub write operations are intentionally **not implemented**. Ref names containing slashes survive session restore and generated URLs without ambiguity. In pasted URLs, encode a slash inside the ref as `%2F` (for example `blob/feature%2Fdocs/README.md`), or navigate from a repository with that known default branch. An unencoded slash can still be ambiguous between a branch component and a directory.
@@ -172,6 +174,11 @@ The detailed keyboard/mouse and mode contracts are in
 `docs/MDBM_PRODUCT_SPEC.md` and F1.
 
 ## Reading and editing
+
+Large local folder listings load in the background while editing and saving
+remain available. Filesystem shows **Loading filesystem…** until the current
+listing is ready; F5 refreshes it. Headless snapshots wait for their directory
+listing so their output remains deterministic.
 
 The preview supports CommonMark, tables, task lists, strikethrough, HTTP(S) autolinks, footnotes and Pygments fenced-code styling. HTML is rendered literally, not executed. No remote images are fetched. Local links must remain in the rooted workspace; external browser links require confirmation.
 

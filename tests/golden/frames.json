@@ -32,8 +32,8 @@
     "restrained-monochrome/immersive/200x60": "f8248b59a3a001c60dcc8a9af733d5b106b251ff19a90a6478a704e553fb8a9c",
     "restrained-monochrome/high-contrast/40x12": "98af8d0320cd9bc643b9c692aafb1d2aaaa08b4da194ce4d0d2b998349315d06",
     "restrained-monochrome/high-contrast/80x24": "2b85dc5cde090cb5f08b29fb440de11f71df3047271a1ba33bb01c91ecacde42",
-    "restrained-monochrome/high-contrast/120x40": "d38ec39c7d8a94cd28c6bf14486b950a486f785d9ebe6d9f2bc8e7f597da5e9d",
-    "restrained-monochrome/high-contrast/200x60": "4a39b9252b4302de659cc0735d263372fb864d88263c54a7333a03fe2639dfb9",
+    "restrained-monochrome/high-contrast/120x40": "bf319887997214139312c620a9c94eec0d09571fe2441443b70567fd70412731",
+    "restrained-monochrome/high-contrast/200x60": "0b3948693fadce5ce9de0880af2b2a5d218a6d944563cbf85905fdcfecc0914c",
     "neon-circuitry/truecolour/40x12": "70a18f2b3474d9c64570098231f440f3cd809c735a7d13f554702ce7aaed7240",
     "neon-circuitry/truecolour/80x24": "f14f65aabd95ae3ba4de911f2addc7bc83bfbef4326d35dc7fe9a2bd10e3fb64",
     "neon-circuitry/truecolour/120x40": "7d2289c5ab49890a263cd7129ba3dbfe8a07a3e065d2c4cf17864403389da413",
@@ -65,7 +65,7 @@
     "neon-circuitry/high-contrast/40x12": "98af8d0320cd9bc643b9c692aafb1d2aaaa08b4da194ce4d0d2b998349315d06",
     "neon-circuitry/high-contrast/80x24": "df1121ec1353f5c63c5ed5febef313fe2326032a2fc20eaf873bfcb70a7a775d",
     "neon-circuitry/high-contrast/120x40": "91360799dfe44076566f5b915aa5c1f954006bae3237afb77dda329ef0948ecb",
-    "neon-circuitry/high-contrast/200x60": "ae7ef9edf79224e52a2423b08377e51137809d2d607e533b3eb2fd63c447fdee",
+    "neon-circuitry/high-contrast/200x60": "6a15bdad707d373e696bd8627f2df44db032177f0eb9f3395bea040b968b6e11",
     "dense-glitch-mosaic/truecolour/40x12": "bad5e34fd7fe5cd9b73be2e9a410b0d7302315e8061b2f4b0de59d7fe91c5e24",
     "dense-glitch-mosaic/truecolour/80x24": "e1b62763e1e990c1f3ffca58dba5eccb9f75f5aa4aa8021f73f6f905dc9a6099",
     "dense-glitch-mosaic/truecolour/120x40": "4c7b5768e1b776de4947446b9f12b7f43446a14b2d1dd6665193dc9c0401c20b",
@@ -97,6 +97,6 @@
     "dense-glitch-mosaic/high-contrast/40x12": "98af8d0320cd9bc643b9c692aafb1d2aaaa08b4da194ce4d0d2b998349315d06",
     "dense-glitch-mosaic/high-contrast/80x24": "1bedee4a927eb204bf09a05bcccbd650a4c87494e760d180a5fd18062ab29e40",
     "dense-glitch-mosaic/high-contrast/120x40": "2477e1a7952432e2132ec839800590c989b912d637eb38c0586cfeac2012c2cf",
-    "dense-glitch-mosaic/high-contrast/200x60": "f0831c1cbea147e471dd48473f0ad48f430b62d74a5fa32e8226c99be21b46ec"
+    "dense-glitch-mosaic/high-contrast/200x60": "034409c265f159cc9a147fa5446d635e2fdd4a732cc53919cf08b3414b238557"
   }
 }

@@ -1,0 +1,32 @@
+{
+  "schema": "mdbm-tree-responsiveness/1.0",
+  "source_sha256": "221907218f5cb39a1d0b7e2e51405f30a9dbdf3634fb69c0f095f1e856f3b4e5",
+  "python": "3.12.16",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "files": 20000,
+  "measurement": "80x24 headless composition; five alternating synchronous/background reads of the same local directory; file creation and native terminal transport excluded.",
+  "synchronous_scan_frame": {
+    "samples": 5,
+    "p50_ms": 192.723,
+    "p95_ms": 553.891,
+    "max_ms": 553.891
+  },
+  "background_enqueue_frame": {
+    "samples": 5,
+    "p50_ms": 10.172,
+    "p95_ms": 26.637,
+    "max_ms": 26.637
+  },
+  "input_to_frame_during_discovery": {
+    "samples": 46,
+    "p50_ms": 9.642,
+    "p95_ms": 87.303,
+    "max_ms": 126.808
+  },
+  "background_discovery_total": {
+    "samples": 5,
+    "p50_ms": 303.821,
+    "p95_ms": 354.883,
+    "max_ms": 354.883
+  }
+}

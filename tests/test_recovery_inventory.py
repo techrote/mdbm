@@ -106,7 +106,8 @@ def test_inventory_loading_result_does_not_reopen_cancelled_overlay(tmp_path):
         workspace.show_recovery_inventory()
         workspace.close_overlay()
         work,done=jobs.pop()
-        done(work(),None)
+        with pytest.raises(m.CancelledWork) as cancelled: work()
+        done(None,cancelled.value)
         assert not workspace.overlays
     finally: workspace.store.close()
 

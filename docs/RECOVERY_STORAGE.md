@@ -118,13 +118,24 @@ A delayed discovery result can offer Restore only while the original workspace,
 document models and edit generations, navigation, layout and modal context
 remain current. Typing, navigation, another dialog, root changes or shutdown
 cancel or suppress the old offer; the archives stay available in **File →
-Recovery inventory**. Cancellation is checked during directory enumeration, between archives and at
-each 65,536-character read boundary inside a legacy metadata scan, releasing the disk
-queue for subsequent saves. Cancelling a scan always releases `recovery.guard`
-and preserves the archive. It does not interrupt an individual filesystem
-syscall or kernel-lock acquisition already in progress. Discovery errors leave the terminal usable and identify
+Recovery inventory**. Cancellation is checked during directory enumeration,
+between archives and at each 65,536-character read boundary inside a legacy
+metadata scan, releasing the disk queue for subsequent saves. Cancelling a
+scan releases `recovery.guard` and preserves the archive. Discovery errors
+leave the terminal usable and identify
 the inventory as the retry route. At most 32 detailed malformed-archive
 messages plus an aggregate count are retained per startup scan.
+
+Explicit inventory, inspection and Restore reads use the same cancellation
+boundary. Esc, replacement by another dialog, a workspace change or shutdown
+cancels their read intent. A cancelled queued request performs no archive
+read, and a running v3 Restore checks cancellation between 65,536-byte content
+chunks. Read-only guard acquisition retries without blocking the worker in a
+kernel lock wait, so cancellation also stops a read waiting behind another
+instance's transaction. An individual filesystem syscall already in progress
+must still finish. No cancellation changes an archive or publishes a partly
+read document. Confirmed Discard, archive publication and source-file saves
+remain ordered write transactions that finish once accepted.
 
 Owner-liveness labels are resolved with archive metadata in the queued disk
 worker, never by synchronous lease reads in the overlay renderer. A failed
