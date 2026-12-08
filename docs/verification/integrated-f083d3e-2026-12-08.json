@@ -1,0 +1,31 @@
+{
+  "schema": "mdbm-qualification-record/1.0",
+  "source_commit": "f083d3e3cc292652d2f0e70cc3113ff161f2e41c",
+  "runtime_sha256": "4927ec6fa3543d55a6cc3b7b2728c0a58314276028a46c16c2806e961e8cb3cf",
+  "platform": "Linux x86_64",
+  "python": "3.12.16",
+  "scope": "Complete local pytest suite; native Windows cases skipped. Runtime frozen while suite ran.",
+  "result": {
+    "passed": 1972,
+    "skipped": 27,
+    "failures": 0,
+    "errors": 0,
+    "elapsed_reported_seconds": 427.81,
+    "junit_suite": {
+      "name": "pytest",
+      "errors": "0",
+      "failures": "0",
+      "skipped": "27",
+      "tests": "1999",
+      "time": "427.735",
+      "timestamp": "2026-12-08T04:01:38.983213+00:00",
+      "hostname": "07c6dddfaecf"
+    }
+  },
+  "junit": "integrated-f083d3e-2026-12-08.xml",
+  "junit_sha256": "1d2a5ea690b925f5d8de83fcb9ecae28cf87c9ef0c51a3f2c1d455687ea12bee",
+  "notes": [
+    "Fourteen Python forkpty warnings arose with the diagnostic faulthandler watchdog enabled; a fresh-process A/B reproduction attributed these to its watchdog thread. The CI watchdog is subsequently Windows-only.",
+    "This source predates later root-identity, navigation-prefix, painted-hit, submenu, CLI/resource-reader and script-environment additions."
+  ]
+}

@@ -14,6 +14,21 @@ Palette values are `#rrggbb` or a reference to another palette entry. Ramps have
 
 Host semantic roles include background, text, muted, border, title, accent, code, heading, link, quote, table, diagnostic, tree, gutter and status. States are focused, active, previous, hover, pressed, selected, disabled, dirty, caution, destructive, busy, success, warning and error. Selection, cursor, focused outline, menus and confirmations always receive a host-safe protected treatment regardless of styling.
 
+Footnotes expose `footnote-ref`, `footnote-heading`, and `footnote-marker` styles.
+Their defaults inherit `link`, `heading`, and `accent`, respectively, so existing
+themes retain their appearance. A theme can override these roles independently
+using the ordinary style schema; they receive the same high-contrast treatment
+as other document content.
+
+High contrast forces the host content roles, including syntax tokens, onto a
+black background, removes dimming, and retains a theme foreground only when its
+resolved/quantized sRGB contrast reaches 7:1. Otherwise the foreground becomes
+white. Literal and inherited style colors follow the same rule. This uses the
+[W3C luminance/contrast calculation](https://www.w3.org/WAI/WCAG22/Understanding/contrast-enhanced.html)
+as a reference-palette check; terminal palette remapping, fonts and physical
+display behavior still require native accessibility review. Monochrome output
+keeps emphasis and emits no foreground/background color instructions.
+
 ## Geometry and slots
 
 Geometry accepts `outer` [top,right,bottom,left], `border`, `divider`, `spacer`, each bounded. Effective sizes obey host minimum-content limits and user maxima; user additions shrink before theme requests. Themes cannot set tile visibility, ordering or split ratios.
@@ -56,7 +71,23 @@ Themes using these additions require the updated renderer from this checkout.
 - `masks.<id>`: `pattern` reference, `threshold` 0–1 and optional `invert` boolean. Mask objects cannot read content or protected pixels.
 - `layers`: array of records with `id`, `slot`, one of `art`/`pattern`/`motif`, `style`, `mode`, `offset` [x,y], `repeat`, `opacity`, `mask`, `visible`, `family`, `transform`. All optional except id, slot and source. Modes: replace, underlay, glyph-only, foreground-only, background-only, mask, transparent-cell, dither-blend. Transform: none/mirror/rotate90, requiring a matching glyph family.
 - `rules`: array of `{target, states, cue, set}`. States are checked against host-provided semantic state for the layer's tile; `cue` is an optional typed host cue. Allowed `set` fields: style, opacity, density, offset, visible, phase, mask_threshold, palette_phase. These properties affect decoration only.
-- `animations`: array of `{id, target, property, values, duration, loop, cue}`. Properties: glyph_frame, style, palette_phase, pattern_phase, offset, density, mask_threshold, visibility. Values are checked per property; ≤256 frames; ≤32 simultaneously active. Duration 0.5–3600 seconds. Ambient tracks loop; event tracks are finite. Off freezes at the base scene. Reduced motion disables tracks. Potentially flash-like `style`, `palette_phase`, and `visibility` tracks are sampled at ≤2 transitions/second. Spatial/shape tracks (`offset`, `pattern_phase`, `density`, `mask_threshold`, and sparse `glyph_frame`) may sample at the bounded theme cadence, never above 30 FPS; the application/session FPS cap still applies. High motion may raise the spatial sampling target, while reduced/off disables animation. This permits fluid crawlers, moths, rain and waves without allowing rapid whole-style or visibility flashing.
+- `animations`: array of `{id, target, property, values, duration, loop, cue}`. Properties: glyph_frame, style, palette_phase, pattern_phase, offset, density, mask_threshold, visibility. Values are checked per property; ≤256 frames; ≤32 simultaneously active. Duration 0.5–3600 seconds. Ambient tracks loop; event tracks are finite. Off freezes at the base scene. Reduced motion disables tracks. Potentially flash-like `style`, `palette_phase`, and `visibility` tracks are sampled at ≤2 transitions/second. Spatial/shape tracks (`offset`, `pattern_phase`, `density`, `mask_threshold`, and sparse `glyph_frame`) may sample at the bounded theme cadence, never above 30 FPS; the application/session FPS cap still applies. High motion may raise the spatial sampling target, while reduced/off disables animation. Final composition also applies the aggregate decorative cadence rule below.
+
+The final compositor compares visible decorative cells with a fixed anchor for
+each half-second clock interval. If more than one eighth of the viewport differs,
+it restores those decorative cells from the anchor until the next interval.
+This also covers density, glyph coverage, masks, overlapping layers and cues,
+and accumulations such as a gradual wipe. Smaller movements keep the theme's
+normal cadence. Document content, cursor, selection, menus, dialogs and hit
+geometry remain current. Cells newly exposed by dismissing host controls also
+remain current. Resizing, changing the scene or changing explicit appearance
+preferences establishes a new anchor; ordinary focus, dirty-state and cue changes
+do not restart the interval. Off/reduced motion releases the retained anchor.
+
+This is a conservative logical-cell rule, not a claim of conformance with the
+[physical flash thresholds](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html).
+Actual color, glyph coverage, font metrics, viewing distance and native terminal
+presentation still require the acceptance plan's accessibility review.
 
 `seed_mode` is fixed/session/phased. Configuration may force a fixed seed. Phase changes are clock-derived, never driven by random global state. Host cues: startup, focus-change, tile-show, tile-hide, tile-swap, file-activate, dirty-change, save-success, save-failure, mode-change, menu-open, menu-close, no-context-actions, and user-1 through user-8. Cues contain no keys, document text, paths or script hooks.
 

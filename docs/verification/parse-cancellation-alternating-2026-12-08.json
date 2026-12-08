@@ -1,0 +1,60 @@
+{
+  "python": "3.12.16",
+  "method": "Alternating direct MarkdownEngine.parse with cancelled=lambda:False, six samples per runtime and size; garbage collection before each measured parse; no rendering/worker sleeps. Order reverses each pair.",
+  "source_sha256": {
+    "baseline": "ec9b0dbb5ab0c9cf9101cc12da60e21b506b7e6482fcdcea6855d2f31591b6f1",
+    "candidate": "7669826a93da617a911fef074edc475be21c89b05d1b27c8b7118fb0e2d98ebc"
+  },
+  "sizes": {
+    "10001": {
+      "characters": 223890,
+      "seconds": {
+        "baseline": [
+          0.27993497700026637,
+          0.25876517899996543,
+          0.275992653999765,
+          0.26703181999982917,
+          0.262682489999861,
+          0.27481609799997386
+        ],
+        "candidate": [
+          0.2712741090003874,
+          0.2726293569999143,
+          0.2998612559999856,
+          0.2894726489998902,
+          0.271374482000283,
+          0.2779591150001579
+        ]
+      },
+      "medians": {
+        "baseline": 0.2709239589999015,
+        "candidate": 0.2752942360000361
+      }
+    },
+    "100001": {
+      "characters": 2263890,
+      "seconds": {
+        "baseline": [
+          4.11488992600016,
+          4.105889930000103,
+          3.642461818999891,
+          3.890741729000183,
+          4.233262486000058,
+          4.150177026000165
+        ],
+        "candidate": [
+          4.02144496100027,
+          3.85933824499989,
+          4.098893856000359,
+          4.368064151999988,
+          4.189145554999868,
+          4.290912042999935
+        ]
+      },
+      "medians": {
+        "baseline": 4.1103899280001315,
+        "candidate": 4.144019705500114
+      }
+    }
+  }
+}

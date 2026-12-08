@@ -1,0 +1,84 @@
+{
+  "schema": "mdbm-tasklist-responsiveness/1.0",
+  "source_sha256": "337accd78ccc02e9760e8ba2957663b29e2bb1700d6041bcb1a2e97c251ced04",
+  "python": "3.12.16",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "scope": "Headless Markdown parsing; cancellation armed immediately before task-list postprocessing.",
+  "cases": [
+    {
+      "items": 500,
+      "parse_ms": [
+        28.522,
+        38.616,
+        24.968
+      ],
+      "median_parse_ms": 28.522,
+      "cancellation_ms": [
+        0.018,
+        0.01,
+        0.007
+      ],
+      "median_cancellation_ms": 0.01
+    },
+    {
+      "items": 1000,
+      "parse_ms": [
+        49.108,
+        54.323,
+        46.041
+      ],
+      "median_parse_ms": 49.108,
+      "cancellation_ms": [
+        0.01,
+        0.01,
+        0.008
+      ],
+      "median_cancellation_ms": 0.01
+    },
+    {
+      "items": 2000,
+      "parse_ms": [
+        90.596,
+        95.896,
+        96.38
+      ],
+      "median_parse_ms": 95.896,
+      "cancellation_ms": [
+        0.012,
+        0.01,
+        0.011
+      ],
+      "median_cancellation_ms": 0.011
+    },
+    {
+      "items": 5000,
+      "parse_ms": [
+        258.952,
+        230.107,
+        279.7
+      ],
+      "median_parse_ms": 258.952,
+      "cancellation_ms": [
+        0.007,
+        0.012,
+        0.011
+      ],
+      "median_cancellation_ms": 0.011
+    },
+    {
+      "items": 10000,
+      "parse_ms": [
+        556.455,
+        809.604,
+        629.421
+      ],
+      "median_parse_ms": 629.421,
+      "cancellation_ms": [
+        0.009,
+        0.01,
+        0.012
+      ],
+      "median_cancellation_ms": 0.01
+    }
+  ]
+}
