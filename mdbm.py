@@ -33,8 +33,10 @@ import math
 import os
 import posixpath
 import re
+import select
 import signal
 import socket
+import ssl
 import stat
 import subprocess
 import sys
@@ -59,6 +61,9 @@ try:
     import regex
     from wcwidth import wcswidth
     from markdown_it import MarkdownIt
+    from markdown_it.rules_block.state_block import StateBlock as MarkdownBlockState
+    from markdown_it.rules_inline.state_inline import StateInline as MarkdownInlineState
+    from markdown_it.token import Token as MarkdownToken
     from pygments import lex
     from pygments.lexers import get_lexer_by_name, TextLexer
     from pygments.token import Token
@@ -3721,6 +3726,8 @@ class OpenDocumentState:
     selected_link: int = -1
     view_links: list[str] = field(default_factory=list)
     placeholder: bool = False  # Only automatic, untouched empty/welcome buffers.
+    editor_viewport: tuple[int,int,bool,int] | None = None
+    reveal_caret: bool = False
 
 
 BARE_URL = re.compile(r'https?://[^\s<>]+')
@@ -3750,13 +3757,125 @@ def bare_url_text(value: str) -> str:
     return value[:end]
 
 
+class _MarkdownBudgetExceeded(Exception):
+    pass
+
+
+class _MarkdownTokenBudget:
+    def __init__(self, maximum: int, cancelled: Callable[[],bool] | None):
+        self.maximum=max(0,maximum); self.used=0; self.cancelled=cancelled
+
+    def check_cancelled(self) -> None:
+        if self.cancelled and self.cancelled(): raise CancelledWork()
+
+    def take(self, count: int = 1) -> None:
+        if self.used+count>self.maximum: raise _MarkdownBudgetExceeded()
+        self.used+=count
+        if self.used%1024==0: self.check_cancelled()
+
+
+class _BudgetedMarkdownBlock(MarkdownBlockState):
+    def __init__(self, *args: Any, budget: _MarkdownTokenBudget):
+        self.budget=budget; super().__init__(*args)
+
+    def push(self, ttype: str, tag: str, nesting: int) -> Any:
+        self.budget.take()
+        return super().push(ttype,tag,nesting)
+
+
+class _BudgetedMarkdownInline(MarkdownInlineState):
+    def __init__(self, *args: Any, budget: _MarkdownTokenBudget):
+        self.budget=budget; super().__init__(*args)
+
+    def pushPending(self) -> Any:
+        self.budget.take()
+        return super().pushPending()
+
+    def push(self, ttype: str, tag: str, nesting: int) -> Any:
+        if self.pending: self.pushPending()
+        self.budget.take()
+        return super().push(ttype,tag,nesting)
+
+
 class MarkdownEngine:
+    @staticmethod
+    def tasklists(state: Any) -> None:
+        """Normalize task markers with one bounded-depth parent traversal."""
+        parents={}; tokens=state.tokens
+        cancelled=state.env.get('mdbm_cancelled')
+        for index,token in enumerate(tokens):
+            if index%256==0 and cancelled and cancelled(): raise CancelledWork()
+            if token.nesting==1: parents[token.level]=token
+            elif token.nesting==-1: parents.pop(token.level,None)
+            if (index<2 or token.type!='inline' or tokens[index-1].type!='paragraph_open'
+                    or tokens[index-2].type!='list_item_open' or not token.children
+                    or not re.match(r'^\[[ xX]\][ \t\n\v\f\r]',token.content)):
+                continue
+            budget=state.env.get('mdbm_token_budget')
+            if budget is not None: budget.take()
+            checkbox=MarkdownToken('html_inline','',0)
+            checkbox.content='<input type="checkbox"'+(' checked="checked"' if token.content[1] in 'xX' else '')+'>'
+            token.children.insert(0,checkbox)
+            token.children[1].content=token.children[1].content[3:]
+            token.content=token.content[3:]
+            item=tokens[index-2]; item.attrSet('class','task-list-item enabled')
+            parent=parents.get(item.level-1)
+            if parent is not None: parent.attrSet('class','contains-task-list')
+
     @staticmethod
     def parser() -> MarkdownIt:
         md=MarkdownIt('commonmark',{'html':False,'maxNesting':32}).enable(['table','strikethrough'])
         if HAVE_MDIT_PLUGINS:
             md.use(footnote_plugin).use(tasklists_plugin,enabled=True)
+            md.core.ruler.at('github-tasklists',MarkdownEngine.tasklists)
         return md
+
+    @staticmethod
+    def bounded_tokens(md: MarkdownIt, text: str,
+                       cancelled: Callable[[],bool] | None) -> list[Any]:
+        """Charge tokens before allocation, including nested inline parses.
+
+        Each parser instance keeps its configured public rule pipelines. Only
+        its state factories change; global parser classes are never patched.
+        A long delimiter run is charged for its intermediate tokens even when
+        later postprocessing would combine them into one text token.
+        """
+        budget=_MarkdownTokenBudget(MAX_PARSE_TOKENS,cancelled)
+        def blocks(source: str, parser: MarkdownIt, env: Any, tokens: list[Any]) -> Any:
+            if not source: return None
+            state=_BudgetedMarkdownBlock(source,parser,env,tokens,budget=budget)
+            parser.block.tokenize(state,state.line,state.lineMax)
+            return state.tokens
+        def inlines(source: str, parser: MarkdownIt, env: Any, tokens: list[Any]) -> Any:
+            state=_BudgetedMarkdownInline(source,parser,env,tokens,budget=budget)
+            parser.inline.tokenize(state)
+            for rule in parser.inline.ruler2.getRules(''): rule(state)
+            return state.tokens
+        md.block.parse=blocks
+        md.inline.parse=inlines
+        def reserve_notes(state: Any) -> None:
+            notes=state.env.get('footnotes',{}).get('list',{})
+            if not notes: return
+            extra=2  # The generated footnote section's opening and closing tokens.
+            for index,note in enumerate(notes.values()):
+                if index%256==0: budget.check_cancelled()
+                extra+=2+max(1,note.get('count',0))+(3 if 'tokens' in note else 0)
+                if budget.used+extra>budget.maximum: raise _MarkdownBudgetExceeded()
+            budget.take(extra)
+        if 'footnote_tail' in md.core.ruler.get_all_rules():
+            md.core.ruler.before('footnote_tail','mdbm-footnote-budget',reserve_notes)
+        tokens=md.parse(text,{'mdbm_cancelled':cancelled,'mdbm_token_budget':budget})
+        # Check the final tree as well as emitted tokens, including postprocessors
+        # that construct their own tokens instead of using a parser state push.
+        pending=[iter(tokens)]; remaining=MAX_PARSE_TOKENS
+        while pending:
+            token=next(pending[-1],None)
+            if token is None: pending.pop(); continue
+            remaining-=1
+            if remaining<0: raise _MarkdownBudgetExceeded()
+            if remaining%1024==0: budget.check_cancelled()
+            if token.children: pending.append(iter(token.children))
+        return tokens
 
     @staticmethod
     def inline(children: Sequence[Any], default_role: str = 'text', fallback_notes: bool = False,
@@ -3828,11 +3947,13 @@ class MarkdownEngine:
             md.block.ruler.before('table','mdbm-checkpoint',checkpoint,
                 {'alt':['paragraph','reference','blockquote','list']})
             md.inline.ruler.before('text','mdbm-checkpoint',checkpoint)
-        tokens=md.parse(text)
+        try: tokens=self.bounded_tokens(md,text,cancelled)
+        except _MarkdownBudgetExceeded:
+            if cancelled and cancelled(): raise CancelledWork()
+            message='Preview token budget reached; source remains editable.'
+            return ParsedMarkdown(generation,(PreviewBlock('diagnostic',0,1,(Span(message,'diagnostic'),)),),(),(message,))
         if cancelled and cancelled(): raise CancelledWork()
         diagnostics=[]
-        if len(tokens)>MAX_PARSE_TOKENS:
-            tokens=tokens[:MAX_PARSE_TOKENS]; diagnostics.append('Preview token budget reached; source remains editable.')
         source_line_count=text.count('\n')+1
         # The release parser already supplies exact source ranges for notes.
         # A raw definition scan can mistake fenced code or Unicode separators
@@ -4509,6 +4630,28 @@ class _GitHubRequestGuard:
             self._shutdown(stream); raise GitHubError(reason)
         self.check()
 
+    def wait(self, stream: socket.socket, *, writing: bool = False) -> None:
+        # In particular on Windows, shutdown in another thread need not wake
+        # a timed recv/select entered just after the shutdown. Every wait owns
+        # a short slice and checks cancellation independently of that wakeup.
+        while True:
+            self.check()
+            interval=max(0.,min(.1,self.deadline-time.monotonic()))
+            readable,writable,failed=select.select([] if writing else [stream],
+                [stream] if writing else [],[stream],interval)
+            self.check()
+            if readable or writable or failed: return
+
+    def io(self, stream: socket.socket, operation: Callable[[],Any], *, writing: bool = False) -> Any:
+        while True:
+            self.check()
+            try: return operation()
+            except ssl.SSLWantReadError: wait_write=False
+            except ssl.SSLWantWriteError: wait_write=True
+            except BlockingIOError: wait_write=writing
+            except InterruptedError: continue
+            self.wait(stream,writing=wait_write)
+
     def connect(self, address, timeout=None, source_address=None):
         # getaddrinfo is controlled by the host resolver and cannot safely be
         # interrupted here. Reject its result before opening a socket if the
@@ -4518,10 +4661,14 @@ class _GitHubRequestGuard:
             self.check(); stream=socket.socket(family,kind,proto)
             try:
                 self.attach(stream)
-                remaining=max(.001,self.deadline-time.monotonic())
-                stream.settimeout(min(timeout,remaining) if timeout is not None else remaining)
+                stream.setblocking(False)
                 if source_address: stream.bind(source_address)
-                stream.connect(target); self.check()
+                try: stream.connect(target)
+                except (BlockingIOError,InterruptedError):
+                    self.wait(stream,writing=True)
+                    failure_code=stream.getsockopt(socket.SOL_SOCKET,socket.SO_ERROR)
+                    if failure_code: raise OSError(failure_code,os.strerror(failure_code))
+                self.check()
                 return stream
             except OSError as exc:
                 failure=exc; stream.close(); self.check()
@@ -4535,20 +4682,70 @@ class _GitHubRequestGuard:
         with self.lock: self.finished=True; self.socket=None
 
 
+class _GitHubSocketReader(io.RawIOBase):
+    """A socket file whose internal reads poll without poisoning a buffer on timeout."""
+
+    def __init__(self, stream: socket.socket, guard: _GitHubRequestGuard):
+        super().__init__()
+        self.stream=stream; self.guard=guard
+        # This native file owns a socket reference, matching makefile lifetime
+        # even after urllib closes the connection's socket wrapper. Its read
+        # methods are never called: socket timeout errors cannot poison it.
+        self.owner=stream.makefile('rb',buffering=0)
+
+    def readable(self) -> bool: return True
+    def fileno(self) -> int: return self.owner.fileno()
+
+    def readinto(self, buffer) -> int:
+        if self.closed: raise ValueError('read of closed GitHub response')
+        return self.guard.io(self.stream,lambda:self.stream.recv_into(buffer))
+
+    def close(self) -> None:
+        if not self.closed:
+            try: self.owner.close()
+            finally: super().close()
+
+
+class _GitHubSocket:
+    """Retain stdlib HTTP framing while guarding every nonblocking socket wait."""
+
+    def __init__(self, stream: socket.socket, guard: _GitHubRequestGuard):
+        self.stream=stream; self.guard=guard
+
+    def __getattr__(self, name: str) -> Any: return getattr(self.stream,name)
+
+    def makefile(self, mode: str = 'rb', buffering: int = -1):
+        if mode!='rb': raise ValueError('GitHub responses require a binary reader')
+        reader=_GitHubSocketReader(self.stream,self.guard)
+        return reader if buffering==0 else io.BufferedReader(reader,
+            buffering if buffering>0 else io.DEFAULT_BUFFER_SIZE)
+
+    def sendall(self, data, flags: int = 0) -> None:
+        remaining=memoryview(data)
+        while remaining:
+            count=self.guard.io(self.stream,lambda:self.stream.send(remaining,flags),writing=True)
+            if count==0: raise OSError('GitHub connection closed during request')
+            remaining=remaining[count:]
+
+    def close(self) -> None: self.stream.close()
+
+
 class _GitHubHTTPSConnection(http.client.HTTPSConnection):
     def __init__(self, host, *, guard: _GitHubRequestGuard, **kwargs):
         super().__init__(host,**kwargs)
-        self.guard=guard; self._create_connection=guard.connect
+        self.guard=guard
+        self._create_connection=lambda *args,**kw:_GitHubSocket(guard.connect(*args,**kw),guard)
 
     def connect(self) -> None:
         # Retain stdlib proxy CONNECT and default verified TLS context, but
         # register the SSL socket before its potentially blocking handshake.
         http.client.HTTPConnection.connect(self)
         self.guard.check()
-        self.sock=self._context.wrap_socket(self.sock,
+        stream=self._context.wrap_socket(self.sock.stream,
             server_hostname=self._tunnel_host or self.host,do_handshake_on_connect=False)
-        self.guard.attach(self.sock)
-        self.sock.do_handshake(); self.guard.check()
+        self.sock=_GitHubSocket(stream,self.guard)
+        self.guard.attach(stream)
+        self.guard.io(stream,stream.do_handshake); self.guard.check()
 
 
 class GitHubClient:
@@ -5415,6 +5612,9 @@ def scan_filesystem_tree(files: SafeFiles, expanded: frozenset[str],
         try: entries=files.entries(path,cancelled)
         except PathError as exc: diagnostics.append(str(exc)); return
         for index,(child,directory,symlink) in enumerate(entries):
+            # A recursive child may have exhausted the shared budget before
+            # this parent's next sibling is reached.
+            if len(rows)>=20000: return
             if index%64==0 and cancelled and cancelled(): raise CancelledWork()
             rows.append((child,depth,directory,symlink))
             if len(rows)>=20000: return
@@ -6209,6 +6409,16 @@ class Workspace:
         return docs if isinstance(docs,list) else []
 
     @staticmethod
+    def _recovery_matches_path(item: Mapping[str,Any], root: Path, active: Path | None) -> bool:
+        if active is None: return True
+        path=item.get('path')
+        if not isinstance(path,str) or not path: return False
+        # Legacy and public storage callers may retain relative spellings.
+        # Match the same lexical/native-case identity as document targeting,
+        # without filesystem reads or changing versioned archive metadata.
+        return Workspace._path_key(root/path)==Workspace._path_key(root/active)
+
+    @staticmethod
     def _find_recovery(store: StateStore, root: Path, maximum: int, active: Path | None,
                        cancelled: Callable[[],bool] | None = None
                        ) -> tuple[tuple[str,dict[str,Any],bool] | None,list[str]]:
@@ -6227,7 +6437,7 @@ class Workspace:
                     continue
                 if record.get('root')!=str(root): continue
                 docs=Workspace._recovery_records(record)
-                if not docs or (active is not None and not any(doc.get('path')==str(active) for doc in docs)): continue
+                if not docs or not any(Workspace._recovery_matches_path(doc,root,active) for doc in docs): continue
                 mutable=store.can_modify_recovery(item['name'],record) and item['name']!=store.recovery_name
                 if omitted: diagnostics.append(f'Recovery inventory: {omitted} additional unreadable archives retained.')
                 return (item['name'],record,mutable),diagnostics
@@ -6297,7 +6507,7 @@ class Workspace:
                           inventory: bool = False, *, mutable: bool | None = None) -> None:
         assert self.store is not None
         docs=self._recovery_records(record)
-        count=sum(active is None or item.get('path')==str(active) for item in docs)
+        count=sum(self._recovery_matches_path(item,self.files.root,active) for item in docs)
         remaining_count=len(docs)-count
         same_root=record.get('root')==str(self.files.root)
         if mutable is None:
@@ -6349,7 +6559,7 @@ class Workspace:
             if record.get('schema')=='mdbm-recovery/1.0': self.restore_recovery(record,_prepared=models[0])
             else: self.restore_recovery_bundle(record,active,_prepared=models)
             remaining=[item for item in self._recovery_records(record)
-                       if active is not None and item.get('path')!=str(active)]
+                       if not self._recovery_matches_path(item,files.root,active)]
             def consumed() -> None:
                 if getattr(self,'_closing',False) or getattr(self,'_shutting_down',False): return
                 if mutable and self.store is store and self.files is files:
@@ -6369,9 +6579,9 @@ class Workspace:
     def _discard_recovery_snapshot(self, name: str, metadata: Mapping[str,Any], active: Path | None,
                                    inventory: bool = False) -> None:
         assert self.store is not None
-        store=self.store; maximum=self.files.max_bytes
+        store=self.store; maximum=self.files.max_bytes; root=self.files.root
         remaining=[item for item in self._recovery_records(metadata)
-                   if active is not None and item.get('path')!=str(active)]
+                   if not self._recovery_matches_path(item,root,active)]
         # Metadata-only legacy records omit text, so selective migration must
         # hydrate the old format before rewriting its preserved siblings.
         def discard() -> None:
@@ -6381,7 +6591,7 @@ class Workspace:
                 else:
                     full=store.read_recovery(name,maximum)
                     remainder=dict(full,documents=[item for item in self._recovery_records(full)
-                                   if item.get('path')!=str(active)])
+                                   if not self._recovery_matches_path(item,root,active)])
             store.discard_recovery(name,remainder,expected_metadata=metadata)
         notice='Recovery selection discarded; source files were not changed.'
         if inventory: self._recovery_inventory_write(discard,lambda value:notice)
@@ -6711,6 +6921,7 @@ class Workspace:
         self.invalidate()
 
     def set_layout(self, action: str, value: Any = None) -> None:
+        if self.capture: self.cancel_capture()
         if self._workspace_preview is not None:
             if self.overlays and self.overlays[-1].kind=='workspace': self.close_overlay()
             else: self.cancel_workspace_preview()
@@ -6718,6 +6929,10 @@ class Workspace:
             self.layout=self._maximized_layout; self._maximized_layout=None
         previous=self.layout
         self.layout=reduce_layout(self.layout,action,value)
+        if self.layout.focus==Tile.EDIT:
+            if previous.focus!=Tile.EDIT or Tile.EDIT not in previous.visible():
+                self._active_state().reveal_caret=True
+        else: self._active_state().reveal_caret=False
         if self.layout.focus!=previous.focus:
             self._vim_pending=''; self.emit('focus-change')
         elif action=='swap': self.emit('tile-swap')
@@ -6858,6 +7073,9 @@ class Workspace:
         state.selected_link=self._selected_link; state.view_links=list(self._view_links)
 
     def _bind_document_state(self, state: OpenDocumentState, emit: bool = True) -> None:
+        # Complete rollback while the old model/memories still own the gesture.
+        # A delayed release must never apply its source anchor to another tab.
+        if getattr(self,'capture',None): self.cancel_capture()
         self._open_serial=getattr(self,'_open_serial',0)+1
         self._vim_pending=''
         if hasattr(self,'_pending_fragment'): self._pending_fragment=None
@@ -7069,6 +7287,7 @@ class Workspace:
         doc.generation=self.doc.generation+1; doc.max_chars=self.files.max_bytes; doc.max_bytes=self.files.max_bytes
         state.doc=doc; state.github=None
         state.memories={Tile.EDIT:TileMemory(),Tile.VIEW:TileMemory(),Tile.CONTENTS:TileMemory()}
+        state.editor_viewport=None; state.reveal_caret=False
         state.contents_collapsed=set(); state.parsed=None; state.preview=None
         state.requested_parse=None; state.selected_link=-1; state.view_links=[]
         self._bind_document_state(state)
@@ -7666,7 +7885,11 @@ class Workspace:
         self.memories[Tile.EDIT].scroll=max(0,line-2)
         self.memories[Tile.VIEW].scroll=self.preview.source_to_row(line)
         if focus: self.set_layout('focus',Tile.EDIT)
-        self.ensure_caret_visible() if not preserve_selection or not self.doc.selection else None
+        if preserve_selection and self.doc.selection:
+            # Revealing a preview block deliberately preserves a selection
+            # elsewhere; returning focus must not undo that requested scroll.
+            self._active_state().reveal_caret=False
+        else: self.ensure_caret_visible()
         self.invalidate()
 
     def request_fragment(self, slug: str) -> None:
@@ -7720,9 +7943,9 @@ class Workspace:
             self.confirm('Open external link?',target.value+'\nThe system browser will handle this address.',
                          [('Open',lambda:webbrowser.open(target.value,new=2)),('Cancel',None)],default=1)
 
-    def ensure_caret_visible(self) -> None:
+    def ensure_caret_visible(self, *, viewport: Rect | None = None, sync_preview: bool = True) -> None:
         memory=self.memories[Tile.EDIT]
-        rect=self.geometry.contents.get(Tile.EDIT) if self.geometry else None
+        rect=viewport if viewport is not None else self.geometry.contents.get(Tile.EDIT) if self.geometry else None
         height=rect.h if rect else 10; width=rect.w if rect else 40
         row=self.doc.row_of()
         if row<memory.scroll: memory.scroll=row
@@ -7734,7 +7957,8 @@ class Workspace:
         if col<memory.scroll_x: memory.scroll_x=col
         elif col>=memory.scroll_x+free: memory.scroll_x=max(0,col-free+1)
         memory.scroll=max(0,min(memory.scroll,self.doc.line_count-1))
-        self.memories[Tile.VIEW].scroll=self.preview.source_to_row(row) if self.preview.generation==self.doc.generation else self.memories[Tile.VIEW].scroll
+        if sync_preview and self.preview.generation==self.doc.generation:
+            self.memories[Tile.VIEW].scroll=self.preview.source_to_row(row)
 
     def accept_preview(self, generation: int, width: int, result: Any,
                        document_id: str | None = None) -> bool:
@@ -8293,6 +8517,7 @@ class Workspace:
     # Modal surfaces, ribbon, delayed nested menus and theme transactions
     # -------------------------------------------------------------------------
     def push_overlay(self, overlay: Overlay) -> None:
+        if self.capture: self.cancel_capture()
         self._vim_pending=''
         if self.path_paste_armed:
             self.path_paste_armed=False
@@ -8678,10 +8903,20 @@ class Workspace:
                 self.layout=self.capture.original_layout; self.status('Resize cancelled.')
             elif self.capture.kind=='editor':
                 self.doc.cursor=self.capture.original_cursor; self.doc.anchor=self.capture.original_anchor
+                self.ensure_caret_visible(sync_preview=False)
             self.capture=None; self.invalidate()
+
+    def finish_input_capture(self) -> None:
+        """New input uses the visible selection; explicit cancellation rolls it back."""
+        if self.capture is None: return
+        if self.capture.kind=='editor':
+            if self.doc.anchor==self.doc.cursor: self.doc.anchor=None
+            self.capture=None
+        else: self.cancel_capture()
 
     def mouse(self, event_type: str, x: int, y: int, button: str = 'left', shift: bool = False) -> None:
         if self._closing: return
+        if event_type=='down' and self.capture: self.finish_input_capture()
         if event_type in ('down','scroll_up','scroll_down'): self._vim_pending=''
         if event_type=='move' and self.capture:
             self.dispatch('input.drag',{'x':x,'y':y}); return
@@ -8798,9 +9033,9 @@ class Workspace:
                 self.escape(); return
             self.path_paste_armed=False
             self.status('File-path capture cancelled')
+        if self.capture and command!='input.escape': self.finish_input_capture()
         if command in ('file.quit','tile.restore','command.palette'):
             self.dispatch(command); return
-        if self.capture and command!='input.escape': self.cancel_capture()
         if self.overlays:
             try: self.overlay_key(key,command)
             except (MDBMError,OSError,ValueError) as exc: self.status(str(exc),True)
@@ -8916,6 +9151,7 @@ class Workspace:
     def handle_text(self, text: str, paste: bool = False) -> None:
         if self._closing: return
         if not text: return
+        if self.capture: self.finish_input_capture()
         # A Vim prefix belongs to consecutive text keys in one editor context.
         # Paste, rejected readonly input and unrelated keys all end the prefix.
         if (text!='g' or paste or self.overlays or self.layout.focus!=Tile.EDIT
@@ -9192,10 +9428,31 @@ class Workspace:
     def paint_edit(self, canvas: Canvas, rect: Rect, styles: Mapping[str,Ink]) -> None:
         memory=self.memories[Tile.EDIT]
         memory.scroll=max(0,min(memory.scroll,max(0,self.doc.line_count-1)))
+        state=self._active_state(); tabs=self.config.get('input','tab_size')
+        viewport=(rect.w,rect.h,self.config.ascii,tabs)
+        previous=state.editor_viewport
+        cursor_row=self.doc.row_of(); cursor_offset=self.doc.cursor-self.doc.line_start(cursor_row)
+        cursor_column=self.doc.column_of(cursor_row,cursor_offset,self.config.ascii,tabs)
+        if self.layout.focus==Tile.EDIT:
+            was_visible=False
+            if previous is not None and previous!=viewport:
+                width,height,ascii_only,old_tabs=previous
+                old_column=(cursor_column if (ascii_only,old_tabs)==(self.config.ascii,tabs) else
+                            self.doc.column_of(cursor_row,cursor_offset,ascii_only,old_tabs))
+                old_gutter=min(len(str(self.doc.line_count))+2,max(0,width//3))
+                was_visible=(memory.scroll<=cursor_row<memory.scroll+height and
+                             memory.scroll_x<=old_column<memory.scroll_x+max(1,width-old_gutter))
+            if state.reveal_caret or was_visible:
+                # A resize keeps a visible caret visible; a deliberate wheel
+                # scroll away remains where the user left it. Reflow/focus
+                # alone must not move the independent preview reading row.
+                self.ensure_caret_visible(viewport=rect,sync_preview=False)
+            state.reveal_caret=False
+        state.editor_viewport=viewport
         gutter=min(len(str(self.doc.line_count))+2,max(0,rect.w//3))
         textrect=Rect(rect.x+gutter,rect.y,max(0,rect.w-gutter),rect.h)
         self.add_hit(rect,'edit.point',tile=Tile.EDIT,role='editor')
-        selection=self.doc.selection; tabs=self.config.get('input','tab_size')
+        selection=self.doc.selection
         for y in range(rect.y,rect.bottom):
             row=memory.scroll+y-rect.y
             if row>=self.doc.line_count: break
@@ -9220,9 +9477,8 @@ class Workspace:
             if selection and selection[0]<=end<selection[1] and end<len(self.doc.text):
                 x=textrect.x+column-memory.scroll_x
                 if textrect.contains(x,y): canvas.put(x,y,' ',HOST_SELECTED,100)
-        cursor_row=self.doc.row_of()
         cy=rect.y+cursor_row-memory.scroll
-        cx=textrect.x+self.doc.column_of(cursor_row,self.doc.cursor-self.doc.line_start(cursor_row),self.config.ascii,tabs)-memory.scroll_x
+        cx=textrect.x+cursor_column-memory.scroll_x
         if textrect.contains(cx,cy) and self.layout.focus==Tile.EDIT and not self.overlays:
             self.screen_cursor=Point(x=cx,y=cy); self.show_cursor=True
             # Host caret contrast is independent of theme colours. The terminal's

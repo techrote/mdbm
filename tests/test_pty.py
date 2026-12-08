@@ -158,6 +158,37 @@ def test_pty_short_dirty_confirmation_shows_and_clicks_cancel(tmp_path):
         if child.isalive(): child.close(force=True)
 
 
+def test_pty_typing_finishes_drag_before_late_mouse_release(tmp_path):
+    child,target,log=launch(tmp_path,'alpha beta gamma\n')
+    try:
+        cfg=m.load_config(tmp_path/'mdbm.conf'); w=m.Workspace(cfg,target,persist=False,restore=False)
+        w.frame(100,30); rect=w.geometry.contents[m.Tile.EDIT]
+        gutter=min(len(str(w.doc.line_count))+2,max(0,rect.w//3))
+        x,y=rect.x+gutter+6,rect.y
+        child.send(f'\x1b[<0;{x+1};{y+1}M\x1b[<32;{x+5};{y+1}M')
+        child.send('X')
+        child.send(f'\x1b[<0;{x+5};{y+1}m')
+        child.send('Z'); child.sendcontrol('s'); expect_screen(child,'Saved'); finish(child)
+        assert target.read_text()=='alpha XZ gamma\n'
+    finally:
+        if child.isalive(): child.close(force=True)
+
+
+def test_pty_resize_retains_caret_row_and_edits_that_source_position(tmp_path):
+    source='\n'.join(f'ROW{row:03} - source line' for row in range(100))+'\n'
+    child,target,log=launch(tmp_path,source)
+    try:
+        child.sendcontrol('g'); expect_screen(child,'Go to line')
+        child.send('71:5\r'); expect_screen(child,'Go to line',present=False)
+        expect_screen(child,'71:5')
+        resize_terminal(child,12,40); expect_screen(child,'ROW070')
+        child.send('Z'); expect_screen(child,'ROW0Z70')
+        child.sendcontrol('s'); expect_screen(child,'Saved'); finish(child)
+        assert target.read_text()==source.replace('ROW070','ROW0Z70',1)
+    finally:
+        if child.isalive(): child.close(force=True)
+
+
 def test_pty_bracketed_path_paste_opens_document(tmp_path):
     child,target,log=launch(tmp_path)
     dropped=tmp_path/'dropped.md'; dropped.write_text('drop target\n')

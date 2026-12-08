@@ -50,3 +50,60 @@ normal confirmation, and local destinations retain rooted file checks. Explicit
 Markdown link destinations and code spans keep their existing parser semantics.
 Fifteen targeted cases cover balanced/nested/excess parentheses, punctuation,
 long suffixes, linked and standalone images, tables, explicit links and code.
+
+## Task-list scaling and cancellation
+
+The release task-list plugin searches backward from every checkbox to find its
+parent list. On a long flat checklist that repeats work for every preceding item.
+MDBM now uses the parser's token levels to keep the currently open parents during
+one traversal. Checkbox state and list attributes match the release plugin for
+ordinary, nested, ordered, quoted and footnote lists, with explicit cooperative
+cancellation during postprocessing. Tabs, newlines, vertical tabs and form feeds
+after a valid task marker also retain their checkbox; the prior plugin recognized
+these separators but could erase the marker when constructing its checkbox.
+Unsafe source controls still pass through the ordinary display sanitizer.
+
+The [baseline](verification/tasklist-baseline-2026-12-08.json) and
+[candidate](verification/tasklist-candidate-2026-12-08.json) record three samples
+per size and exact source SHA-256 values, using
+[`tests/measure_markdown_tasklists.py`](../tests/measure_markdown_tasklists.py).
+
+| Checklist items | Baseline median parse | Candidate median parse |
+| --- | ---: | ---: |
+| 500 | 39.314 ms | 28.522 ms |
+| 1,000 | 152.364 ms | 49.108 ms |
+| 2,000 | 438.907 ms | 95.896 ms |
+| 5,000 | 2,588.648 ms | 258.952 ms |
+| 10,000 | 10,203.717 ms | 629.421 ms |
+
+For 10,000 items, cancellation armed immediately before task postprocessing took
+a median 9,628.726 ms in the baseline and 0.010 ms in the candidate. This measures
+the parser's response to an already set cancellation predicate, not physical
+input latency or initial block/inline parsing. The measurements ran on a shared
+host. Twenty-three focused cases include a seeded nested-list differential oracle;
+all 96 static golden cases retain their previous digests.
+
+## Token allocation budget
+
+The 500,000-token limit now applies while the Markdown parser emits block and
+inline tokens, including nested image labels and temporary delimiter tokens.
+Previously only the final top-level token list was checked, after parsing had
+already allocated it; a single paragraph could contain arbitrarily many inline
+children relative to that limit. Generated task checkboxes and the footnote
+section's additional tokens are charged before construction, and the final
+token tree receives a second completeness check.
+
+Exhausting this budget publishes one visible preview diagnostic while leaving
+the source document and its undo history editable. It does not publish a sliced,
+potentially unbalanced token stream. The counter and cancellation predicate
+belong to one parser instance, so concurrent documents and subsequent parses
+remain independent. Long delimiter runs also check cancellation during token
+emission, even when they are handled within one inline rule invocation.
+
+This is an allocation-count limit, not a hard process-memory quota. Source
+normalization, line indexes, token contents and syntax-highlighting structures
+have separate costs; their bytes are not equivalent to the token count. The
+source-size and preview-row limits continue to apply. Regression cases exercise
+both parser modes, inline-only expansion, nested labels, tables, footnote and
+checkbox generation, cancellation, concurrent parser isolation, and continued
+editing after a budget diagnostic.

@@ -8,6 +8,8 @@ import threading
 import time
 from pathlib import Path
 
+import pytest
+
 import mdbm as m
 
 
@@ -83,7 +85,10 @@ def request_thread(function):
     return thread,done,outcome
 
 
-def test_trickling_response_headers_cannot_extend_request_deadline(monkeypatch):
+@pytest.mark.parametrize('shutdown_wakes_read',[True,False])
+def test_trickling_response_headers_cannot_extend_request_deadline(monkeypatch,shutdown_wakes_read):
+    if not shutdown_wakes_read:
+        monkeypatch.setattr(m._GitHubRequestGuard,'_shutdown',staticmethod(lambda stream:None))
     headers=threading.Event()
     def respond(connection,stop):
         connection.sendall(b'HTTP/1.1 200 OK\r\nX-Trickle: '); headers.set()
@@ -101,7 +106,10 @@ def test_trickling_response_headers_cannot_extend_request_deadline(monkeypatch):
     assert not thread.is_alive()
 
 
-def test_close_interrupts_blocked_body_without_returning_stale_cache(monkeypatch):
+@pytest.mark.parametrize('shutdown_wakes_read',[True,False])
+def test_close_interrupts_blocked_body_without_returning_stale_cache(monkeypatch,shutdown_wakes_read):
+    if not shutdown_wakes_read:
+        monkeypatch.setattr(m._GitHubRequestGuard,'_shutdown',staticmethod(lambda stream:None))
     body=threading.Event(); blocked=threading.Event(); received=0
     original=m.http.client.HTTPResponse.read1
     def observed_read(response,size):
@@ -130,7 +138,10 @@ def test_close_interrupts_blocked_body_without_returning_stale_cache(monkeypatch
     assert not thread.is_alive()
 
 
-def test_close_interrupts_tls_handshake_before_any_http_request(monkeypatch):
+@pytest.mark.parametrize('shutdown_wakes_read',[True,False])
+def test_close_interrupts_tls_handshake_before_any_http_request(monkeypatch,shutdown_wakes_read):
+    if not shutdown_wakes_read:
+        monkeypatch.setattr(m._GitHubRequestGuard,'_shutdown',staticmethod(lambda stream:None))
     entered=threading.Event()
     def handshake(stream):
         entered.set(); stream.recv(1)
@@ -159,6 +170,68 @@ def test_proxy_credentials_stay_on_connect_and_api_tls_uses_original_authority(m
     assert b'proxy-authorization: basic ' in requests[0].lower()
     assert requests[1].startswith(b'GET /repos/example/project ')
     assert b'authorization:' not in requests[1].lower() and b'cookie:' not in requests[1].lower()
+
+
+@pytest.mark.parametrize('chunked',[False,True])
+def test_response_survives_idle_intervals_between_partial_reads(monkeypatch,chunked):
+    def respond(connection,stop):
+        if chunked:
+            connection.sendall(b'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\n{"n":\r\n')
+        else:
+            connection.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: 7\r\n\r\n{"n":')
+        assert not stop.wait(.35)
+        connection.sendall(b'2\r\n1}\r\n0\r\n\r\n' if chunked else b'1}')
+    client=m.GitHubClient(timeout=2)
+    with local_transport(monkeypatch,respond):
+        try:
+            assert client._request_json('https://api.github.com/repos/example/project',512)=={'n':1}
+        finally: client.close()
+
+
+def test_cancel_interrupts_full_send_buffer_without_shutdown_wakeup(monkeypatch):
+    sender,receiver=socket.socketpair(); sender.setblocking(False)
+    sender.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,4096)
+    guard=m._GitHubRequestGuard(5); guard.attach(sender)
+    monkeypatch.setattr(guard,'_shutdown',lambda stream:None)
+    waiting=threading.Event(); original=guard.wait
+    def wait(stream,*,writing=False):
+        assert writing; waiting.set(); original(stream,writing=writing)
+    monkeypatch.setattr(guard,'wait',wait)
+    thread,done,outcome=request_thread(lambda:m._GitHubSocket(sender,guard).sendall(b'x'*(1024*1024)))
+    try:
+        assert waiting.wait(2); guard.cancel('GitHub client is closed.')
+        assert done.wait(1)
+        assert isinstance(outcome[0],m.GitHubError) and 'closed' in str(outcome[0])
+    finally: guard.finish(); sender.close(); receiver.close(); thread.join(3)
+    assert not thread.is_alive()
+
+
+def test_tls_partial_send_preserves_unsent_bytes_when_tls_requests_reads(monkeypatch):
+    guard=m._GitHubRequestGuard(2); attempts=[]; waits=[]
+    script=iter([ssl.SSLWantReadError(),2,ssl.SSLWantWriteError(),3,BlockingIOError(),1])
+    class Stream:
+        def send(self,buffer,flags):
+            attempts.append(bytes(buffer)); outcome=next(script)
+            if isinstance(outcome,Exception): raise outcome
+            return outcome
+    monkeypatch.setattr(guard,'wait',lambda stream,*,writing=False:waits.append(writing))
+    try: m._GitHubSocket(Stream(),guard).sendall(b'abcdef')
+    finally: guard.finish()
+    assert attempts==[b'abcdef',b'abcdef',b'cdef',b'cdef',b'f',b'f']
+    assert waits==[False,True,True]
+
+
+def test_tls_read_can_request_write_readiness_before_returning_plaintext(monkeypatch):
+    guard=m._GitHubRequestGuard(2); waits=[]
+    script=iter([ssl.SSLWantWriteError(),ssl.SSLWantReadError(),b'plaintext'])
+    def read():
+        outcome=next(script)
+        if isinstance(outcome,Exception): raise outcome
+        return outcome
+    monkeypatch.setattr(guard,'wait',lambda stream,*,writing=False:waits.append(writing))
+    try: assert guard.io(object(),read)==b'plaintext'
+    finally: guard.finish()
+    assert waits==[True,False]
 
 
 def test_resolver_completion_after_close_cannot_start_connection(monkeypatch):

@@ -235,6 +235,11 @@ there is no unversioned `allow_invalid=True` bypass. Callers must inspect,
 present a confirmation and pass the same identity to guarded deletion.
 
 File-specific startup restoration preserves unselected sibling documents.
+Selection uses the same rooted lexical path identity and native case policy as
+local document targeting. Relative legacy path spellings and their normalized
+absolute equivalents select the same file, without source reads during
+discovery. The original archive metadata stays unchanged for version checks;
+Restore and partial Discard preserve only genuinely unselected siblings.
 The original archive is consumed only after the new recovery publication
 succeeds. A failed load, validation, capacity check, sibling publication or
 current publication retains the original archive. Restore is held while file

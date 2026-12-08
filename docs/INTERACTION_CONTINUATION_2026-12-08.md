@@ -259,6 +259,12 @@ still finish before cancellation is observed. Shutdown discards queued reads
 and ignores late results; no read completion can write document or state data.
 Headless snapshots keep synchronous, deterministic discovery.
 
+The global row bound is checked again before each parent's next sibling.
+Previously, a child that filled the tree could still let every ancestor append
+one extra row while returning; a depth-32 regression produced 20,032 rows.
+Flat and nested fixtures now retain exactly the first 20,000 rows at depths
+0, 1, 4 and 32, without visiting additional expanded directories.
+
 The 20,000-file probe alternates five synchronous and background discoveries
 of the same temporary local directory. Median scan-containing frame time was
 192.723 ms (maximum 553.891 ms). Background enqueue-frame median was 10.172 ms
@@ -285,6 +291,39 @@ tabs and shutdown; explicit retry after failure; and late-result rejection.
 Ten existing POSIX PTY tests passed with the worker enabled in the real event
 loop, alongside the new controlled tests. Native Windows terminal behavior is
 qualified separately.
+
+## Caret visibility and interrupted pointer capture
+
+A focused editor now keeps an already visible caret inside the viewport when
+the terminal shrinks, a split moves, or ASCII/tab display geometry changes.
+Each open document remembers its last editor dimensions and display mode.
+The compositor checks visibility against those earlier dimensions before
+adjusting scroll, so deliberately scrolling away from the caret is preserved.
+Returning focus to Edit reveals the caret. These adjustments preserve source
+position and selection, and do not move the independent preview reading row.
+The geometry memory is transient and is not written into saved sessions.
+An explicit preview-to-source reveal can keep an existing selection elsewhere;
+that operation retains the requested source reading row instead of applying
+the usual focus-return caret reveal.
+
+Pointer capture now ends before new keyboard input or a new pointer press.
+Editing, cutting, copying and navigation act on the selection currently
+highlighted by the drag. A delayed mouse release cannot reselect freshly typed
+text or apply the old tab's source anchor to another buffer. Explicit Escape,
+terminal blur, and direct asynchronous model/tab/focus/modal changes still
+roll back the original gesture; rollback also reveals its restored caret
+after drag autoscroll or resize. Interrupted divider drags retain their
+existing rollback behavior.
+
+The regressions exercise rapid terminal changes from 120×40 down to 20×8,
+source-to-pointer mapping, wide/combining/tab geometry, independent document
+scroll positions, manual scroll-away, focus restoration, text/paste and edit
+commands during a drag, context menus, tab activation, replacement models and
+late pointer events. Two Linux PTY scenarios deliver actual mouse/key/resize
+sequences: typing `X`, releasing the earlier drag, then typing `Z` saves
+`alpha XZ gamma`, and shrinking around source row 71 retains the visible
+caret and saves the insertion at that row. Native terminal/font behavior on
+other platforms remains separately qualified.
 
 ## Reproducible measurements
 

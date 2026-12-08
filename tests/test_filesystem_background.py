@@ -34,6 +34,25 @@ def test_scanner_retains_rooted_sorting_expansion_and_private_exclusions(tmp_pat
     assert not diagnostics
 
 
+@pytest.mark.parametrize('nesting',[0,1,4,32])
+def test_scanner_global_row_cap_also_stops_ancestor_siblings(tmp_path,monkeypatch,nesting):
+    files=m.SafeFiles(tmp_path); expanded=set(); children={}; directory=tmp_path
+    for _ in range(nesting):
+        child=directory/'nested'
+        children[directory]=[(child,True,False),(directory/'later.md',False,False)]
+        expanded.add(child.relative_to(tmp_path).as_posix()); directory=child
+    children[directory]=[(directory/f'{index:05}.md',False,False) for index in range(20000)]
+    visited=[]
+    def entries(path,cancelled=None):
+        visited.append(path); return children[path]
+    monkeypatch.setattr(files,'entries',entries)
+    rows,diagnostics=m.scan_filesystem_tree(files,frozenset(expanded))
+    assert len(rows)==20000
+    assert rows[-1]==(directory/f'{19999-nesting:05}.md',nesting,False,False)
+    assert all(path.name!='later.md' for path,*_ in rows)
+    assert len(visited)==nesting+1 and not diagnostics
+
+
 def test_cancellation_is_checked_even_when_entries_are_hidden(tmp_path,monkeypatch):
     visited=[];calls=0
     class Entry:name='.git'
