@@ -77,6 +77,10 @@ Generated directory indexes obey the configured document size limit, including e
 
 A private application cache in the configured `.mdbm` state directory makes repeat opens faster and provides a stale/offline fallback. Cache freshness is ten minutes; F5 forces a network attempt, preserving available cached content when the GitHub API is unreachable. Session restore reopens cached remote tabs without network access. GitHub requests use a separate bounded background worker while the interactive UI is active, so a slow network read does not hold up local saves. Loads preserve newer edits, dialog focus and tab choices; closing a tab or changing the workspace prevents its pending result from taking over. At most eight requests are accepted at once, and repeated opens of the same pending document are combined. Cache payloads are limited to 128 entries, 32 MiB in memory and 64 MiB on disk; oldest disposable cache entries may be evicted, while local documents and recovery snapshots are retained.
 
+Requests have an eight-second deadline across connection setup, TLS negotiation and HTTP headers/body. Closing the client interrupts active connected reads. Host DNS resolution can outlive that deadline because it is controlled by the operating system; a late resolver result is rejected before starting a connection. Incomplete HTTP bodies and ambiguous response framing are rejected, preserving an available valid cached document. Redirects are not followed, and ordinary HTTPS certificate and hostname verification remain enabled.
+
+The [GitHub Contents API](https://docs.github.com/en/rest/repos/contents#get-repository-content) limits a directory response to 1,000 entries. When that boundary is reached, the directory index and tree status say that more entries may exist; this notice survives Markdown filtering, cache reuse and session restore. Expanded trees stop at 20,000 displayed rows and depth 32, with a visible status notice when a traversal limit is reached. A directory index may also shorten itself to the configured document size budget, independently of those API and tree limits.
+
 **Current limitations:** Public GitHub repositories only; HTTPS only; GitHub Contents API rate limits apply, and very large files that the Contents API does not return in Base64 cannot be opened. Only Markdown documents and directories open internally; binary files and scripts are not fetched or executed. Private repositories, credentials, commits/PR editing and GitHub write operations are intentionally **not implemented**. Ref names containing slashes survive session restore and generated URLs without ambiguity. In pasted URLs, encode a slash inside the ref as `%2F` (for example `blob/feature%2Fdocs/README.md`), or navigate from a repository with that known default branch. An unencoded slash can still be ambiguous between a branch component and a directory.
 
 ## Using the workspace
@@ -323,6 +327,12 @@ change the golden baselines.
 The 513-test/bootstrap-parser measurements in the original implementation
 report are retained as historical evidence. This pass installs and tests
 the declared release dependencies without weakening their bounds.
+
+The optional [sustained persistence probe](docs/PERSISTENCE_PROBE.md) freezes its
+source and runs a configurable real-file workload with independent text, Save
+and recovery checks, bounded queue/cache measurements, retained-archive
+verification, restart/Restore and clean teardown. It writes periodic JSON
+reports and is excluded from normal pytest runtime.
 
 Long Unicode source lines use bounded, sparse source/cell checkpoints for
 caret movement, pointer hits, status columns and horizontal painting. Once

@@ -122,6 +122,42 @@ def test_pty_terminal_resize_and_focus_reports_do_not_edit(tmp_path):
         if child.isalive():child.close(force=True)
 
 
+def test_pty_input_dialog_survives_two_row_resize_without_editing_source(tmp_path):
+    child,target,log=launch(tmp_path)
+    try:
+        child.sendcontrol('f'); expect_screen(child,'Find')
+        child.send('NEEDLE'); expect_screen(child,'NEEDLE')
+        resize_terminal(child,2,8); expect_screen(child,'[x]')
+        assert child.isalive()
+        resize_terminal(child,12,40)
+        expect_screen(child,'Find'); expect_screen(child,'NEEDLE')
+        child.send('\x1b'); expect_screen(child,'Find',present=False)
+        child.sendcontrol('s'); expect_screen(child,'Saved'); finish(child)
+        assert target.read_text()=='alpha beta\n'
+        assert 'IndexError' not in log.getvalue() and 'Traceback' not in log.getvalue()
+    finally:
+        if child.isalive(): child.close(force=True)
+
+
+def test_pty_short_dirty_confirmation_shows_and_clicks_cancel(tmp_path):
+    import pexpect
+    child,target,log=launch(tmp_path)
+    try:
+        child.send('dirty'); child.sendcontrol('q'); expect_screen(child,'Unsaved')
+        resize_terminal(child,6,32); expect_screen(child,'> Cancel')
+        lines=log.screen.display
+        row=next(index for index,line in enumerate(lines) if '> Cancel' in line)
+        column=lines[row].index('Cancel')
+        child.send(f'\x1b[<0;{column+1};{row+1}M\x1b[<0;{column+1};{row+1}m')
+        expect_screen(child,'Unsaved',present=False)
+        assert child.isalive() and target.read_text()=='alpha beta\n'
+        child.sendcontrol('q'); expect_screen(child,'Unsaved'); child.send('d')
+        child.expect(pexpect.EOF); child.close(); assert child.exitstatus==0
+        assert target.read_text()=='alpha beta\n'
+    finally:
+        if child.isalive(): child.close(force=True)
+
+
 def test_pty_bracketed_path_paste_opens_document(tmp_path):
     child,target,log=launch(tmp_path)
     dropped=tmp_path/'dropped.md'; dropped.write_text('drop target\n')

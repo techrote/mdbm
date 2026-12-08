@@ -39,10 +39,16 @@ def submit_mutation(workspace,name,operation,queue):
 
 
 @pytest.mark.parametrize('operation',['discard','unreadable','cleanup'])
-@pytest.mark.parametrize('change',['input','palette','root','edit'])
+@pytest.mark.parametrize('change',['input','palette','root','edit','edit_scroll','view_scroll',
+                                   'horizontal_scroll','tree_selection','tree_filter','tree_expansion'])
 def test_recovery_mutation_completion_preserves_newer_dialog_or_workspace(tmp_path,operation,change):
     w,source,name=make_workspace(tmp_path); queue=ControlledDiskQueue()
     try:
+        if change in ('edit_scroll','view_scroll'):
+            source.write_text('disk\n\n'*40,encoding='utf-8')
+            w.set_document(m.DocumentModel.loaded(w.files.load(source)),clear_recovery=False)
+            w.parse_sync(40)
+        source_text=source.read_text()
         removed=submit_mutation(w,name,operation,queue)
         assert queue.pending and removed.exists()
         if change=='input':
@@ -51,14 +57,20 @@ def test_recovery_mutation_completion_preserves_newer_dialog_or_workspace(tmp_pa
             w.open_palette(); w.overlays[-1].editor.insert('Save As')
         elif change=='root':
             other=tmp_path/'other'; other.mkdir(); w.change_root(other)
-        else: w.doc.insert('new work ')
+        elif change=='edit': w.doc.insert('new work ')
+        elif change=='edit_scroll': w.scroll_tile(m.Tile.EDIT,1)
+        elif change=='view_scroll': w.scroll_tile(m.Tile.VIEW,1)
+        elif change=='horizontal_scroll': w.memories[m.Tile.EDIT].scroll_x+=1
+        elif change=='tree_selection': w.tree_point({'row':1,'button':'left'})
+        elif change=='tree_filter': w.memories[m.Tile.FILESYSTEM].filter='new query'
+        else: w.memories[m.Tile.FILESYSTEM].expanded.add('subfolder')
         dialogs=list(w.overlays); doc=w.doc; files=w.files
         drain(w,queue)
         assert not removed.exists()  # The earlier explicit mutation still finishes.
         assert w.overlays==dialogs and w.doc is doc and w.files is files
         if dialogs and dialogs[-1].editor:
             assert dialogs[-1].editor.text==('keep-this-name.md' if change=='input' else 'Save As')
-        assert source.read_text()=='disk'
+        assert source.read_text()==source_text
     finally: w.io_worker=None; w.store.close()
 
 

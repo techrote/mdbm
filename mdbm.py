@@ -34,6 +34,7 @@ import os
 import posixpath
 import re
 import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -3738,6 +3739,17 @@ def append_span(spans: list[Span], span: Span) -> None:
     else: spans.append(span)
 
 
+def bare_url_text(value: str) -> str:
+    """Keep balanced URL parentheses while excluding trailing prose marks."""
+    end=len(value); excess=max(0,value.count(')')-value.count('('))
+    while end:
+        final=value[end-1]
+        if final in '.,;:!?': end-=1
+        elif final==')' and excess: end-=1; excess-=1
+        else: break
+    return value[:end]
+
+
 class MarkdownEngine:
     @staticmethod
     def parser() -> MarkdownIt:
@@ -3767,7 +3779,9 @@ class MarkdownEngine:
             if typ=='code_inline': role='code'
             elif typ=='softbreak': value=' '
             elif typ=='hardbreak': value='\n'
-            elif typ=='image': value='[image: '+(token.content or 'no description')+']'; role='muted'; link=''
+            elif typ=='image':
+                value='[image: '+(token.content or 'no description')+']'
+                role='link' if links else 'muted'
             elif typ=='footnote_ref':
                 ident_=int((token.meta or {}).get('id',0)); value=f'[{ident_+1}]'; role='footnote-ref'; link=f'#fn-{ident_+1}'
             elif typ=='footnote_anchor': continue
@@ -3779,7 +3793,7 @@ class MarkdownEngine:
             if typ=='text' and not links:
                 matches=[]
                 for m in BARE_URL.finditer(value):
-                    url=m.group().rstrip('.,;:!?)')
+                    url=bare_url_text(m.group())
                     if url: matches.append((m.start(),m.start()+len(url),url,url,False))
                 if fallback_notes:
                     matches.extend((m.start(),m.end(),'['+m[1]+']',
@@ -4258,7 +4272,9 @@ def parse_github_url(value: str, current: GitHubLocation | None = None) -> GitHu
     # segments still reject encoded separators and repository traversal.
     if not ref or _path(ref)!=ref: raise GitHubError('Invalid GitHub reference.')
     path='/'.join(_path(piece,encoded=True) for piece in pathparts)
-    if current is not None and (owner.casefold(),repo.casefold())==current.key[:2]:
+    # An encoded slash makes the reference boundary explicit. Current-branch
+    # context may only disambiguate an unencoded reference/path boundary.
+    if '/' not in ref and current is not None and (owner.casefold(),repo.casefold())==current.key[:2]:
         tail=ref+('/'+path if path else '')
         if tail==current.ref or tail.startswith(current.ref+'/'):
             ref,path=current.ref,tail[len(current.ref):].lstrip('/')
@@ -4451,6 +4467,90 @@ class GitHubCache:
             except (OSError,ValueError,MDBMError): pass
 
 
+class _GitHubRequestGuard:
+    """Interrupt connected socket I/O without closing a worker's buffered reader."""
+
+    def __init__(self, timeout: float):
+        self.deadline=time.monotonic()+timeout
+        self.lock=threading.Lock(); self.socket: socket.socket | None=None
+        self.reason=''; self.finished=False
+        self.timer=threading.Timer(timeout,self.cancel,args=('GitHub response timed out.',))
+        self.timer.daemon=True
+
+    def start(self) -> None:
+        self.timer.start()
+
+    @staticmethod
+    def _shutdown(stream: socket.socket | None) -> None:
+        if stream is not None:
+            # Call the base operation: SSLSocket.shutdown also mutates the SSL
+            # object that the worker may currently be reading. urllib can close
+            # its socket wrapper while HTTPResponse still owns a makefile ref.
+            with contextlib.suppress(OSError): socket.socket.shutdown(stream,socket.SHUT_RDWR)
+
+    def cancel(self, reason: str) -> None:
+        with self.lock:
+            if self.finished: return
+            if not self.reason: self.reason=reason
+            stream=self.socket
+        self.timer.cancel(); self._shutdown(stream)
+
+    def check(self) -> None:
+        with self.lock: reason=self.reason
+        if reason: raise GitHubError(reason)
+        if time.monotonic()>=self.deadline:
+            self.cancel('GitHub response timed out.')
+            raise GitHubError('GitHub response timed out.')
+
+    def attach(self, stream: socket.socket) -> None:
+        with self.lock:
+            self.socket=stream; reason=self.reason
+        if reason:
+            self._shutdown(stream); raise GitHubError(reason)
+        self.check()
+
+    def connect(self, address, timeout=None, source_address=None):
+        # getaddrinfo is controlled by the host resolver and cannot safely be
+        # interrupted here. Reject its result before opening a socket if the
+        # deadline/close signal arrived while resolving.
+        self.check(); host,port=address; failure=None
+        for family,kind,proto,_,target in socket.getaddrinfo(host,port,0,socket.SOCK_STREAM):
+            self.check(); stream=socket.socket(family,kind,proto)
+            try:
+                self.attach(stream)
+                remaining=max(.001,self.deadline-time.monotonic())
+                stream.settimeout(min(timeout,remaining) if timeout is not None else remaining)
+                if source_address: stream.bind(source_address)
+                stream.connect(target); self.check()
+                return stream
+            except OSError as exc:
+                failure=exc; stream.close(); self.check()
+            except BaseException:
+                stream.close(); raise
+        if failure is not None: raise failure
+        raise OSError('GitHub DNS lookup returned no addresses.')
+
+    def finish(self) -> None:
+        self.timer.cancel()
+        with self.lock: self.finished=True; self.socket=None
+
+
+class _GitHubHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, host, *, guard: _GitHubRequestGuard, **kwargs):
+        super().__init__(host,**kwargs)
+        self.guard=guard; self._create_connection=guard.connect
+
+    def connect(self) -> None:
+        # Retain stdlib proxy CONNECT and default verified TLS context, but
+        # register the SSL socket before its potentially blocking handshake.
+        http.client.HTTPConnection.connect(self)
+        self.guard.check()
+        self.sock=self._context.wrap_socket(self.sock,
+            server_hostname=self._tunnel_host or self.host,do_handshake_on_connect=False)
+        self.guard.attach(self.sock)
+        self.sock.do_handshake(); self.guard.check()
+
+
 class GitHubClient:
     """Explicit public GitHub REST reads; injectable HTTP for deterministic tests."""
 
@@ -4459,8 +4559,14 @@ class GitHubClient:
         self.cache = GitHubCache(store, max_bytes)
         self.max_bytes = max_bytes
         self.timeout = timeout
+        self._request_lock=threading.Lock()
+        self._requests: set[_GitHubRequestGuard]=set()
+        self._closed=False
 
     def close(self) -> None:
+        with self._request_lock:
+            self._closed=True; requests=tuple(self._requests)
+        for request in requests: request.cancel('GitHub client is closed.')
         self.cache.close()
 
     def _request_json(self, url: str, limit: int) -> Any:
@@ -4471,7 +4577,7 @@ class GitHubClient:
                        not parts.fragment and parts.path.startswith('/repos/') and
                        not any(unsafe_codepoint(ch) or ch.isspace() for ch in url))
         except ValueError: permitted=False
-        if not permitted or self.cache.closed:
+        if not permitted or self._closed or self.cache.closed:
             raise GitHubError("GitHub API request was rejected.")
         req = urllib.request.Request(url, headers={
             "Accept": "application/vnd.github+json", "User-Agent": "mdbm-readonly/1.0",
@@ -4481,9 +4587,17 @@ class GitHubClient:
                 if fp is not None:
                     with contextlib.suppress(OSError): fp.close()
                 raise GitHubError("GitHub API redirects are not followed.")
-        deadline=time.monotonic()+self.timeout
+        with self._request_lock:
+            if self._closed or self.cache.closed: raise GitHubError('GitHub client is closed.')
+            guard=_GitHubRequestGuard(self.timeout); self._requests.add(guard)
+        class DeadlineHTTPS(urllib.request.HTTPSHandler):
+            def https_open(self, request):
+                return self.do_open(functools.partial(_GitHubHTTPSConnection,guard=guard),
+                                    request,context=self._context)
         try:
-            with urllib.request.build_opener(NoRedirect()).open(req, timeout=self.timeout) as response:
+            guard.start(); guard.check()
+            with urllib.request.build_opener(NoRedirect(),DeadlineHTTPS()).open(req, timeout=self.timeout) as response:
+                guard.check()
                 lengths=(response.headers.get_all('Content-Length', [])
                          if hasattr(response.headers,'get_all') else
                          [response.headers['Content-Length']] if 'Content-Length' in response.headers else [])
@@ -4500,7 +4614,7 @@ class GitHubClient:
                 raw=bytearray()
                 while True:
                     if self.cache.closed: raise GitHubError('GitHub client is closed.')
-                    if time.monotonic()>deadline: raise GitHubError('GitHub response timed out.')
+                    guard.check()
                     # read1 performs at most one buffered socket read, allowing
                     # progress/closure checks even when bytes trickle in slowly.
                     chunk=response.read1(min(65536,limit+1-len(raw)))
@@ -4510,6 +4624,7 @@ class GitHubClient:
                 # HTTPResponse.read1() quietly returns EOF on a short fixed-length
                 # body, even when the bytes happen to form valid standalone JSON.
                 if expected_length is not None and len(raw)!=expected_length:
+                    guard.check()
                     raise GitHubError('GitHub HTTP response was incomplete.')
                 payload=json.loads(raw.decode('utf-8'))
                 pending=[(payload,0)]; remaining=100000
@@ -4521,17 +4636,23 @@ class GitHubClient:
                     if remaining<0: raise GitHubError('GitHub JSON exceeds the structure budget.')
                     values=node.values() if isinstance(node,dict) else node
                     pending.extend((child,depth+1) for child in values if isinstance(child,(dict,list)))
+                guard.check()
                 return payload
         except urllib.error.HTTPError as exc:
             with contextlib.suppress(OSError): exc.close()
+            guard.check()
             if exc.code in (401, 403, 429):
                 raise GitHubError("GitHub API unavailable or rate-limited (public read-only mode).") from None
             if exc.code == 404:
                 raise GitHubError("GitHub repository, directory, ref or document not found.") from None
             raise GitHubError(f"GitHub API returned HTTP {exc.code}.") from None
         except (OSError, http.client.HTTPException, UnicodeError, ValueError, RecursionError) as exc:
+            guard.check()
             if isinstance(exc, GitHubError): raise
             raise GitHubError("Cannot read GitHub API; check the network or use a cached document.") from None
+        finally:
+            guard.finish()
+            with self._request_lock: self._requests.discard(guard)
 
     @staticmethod
     def _api(loc: GitHubLocation, suffix: str = "") -> str:
@@ -4539,20 +4660,23 @@ class GitHubClient:
 
     def _get(self, key: str, refresh: bool, loader,
              validate: Callable[[Any],Any] | None = None) -> tuple[Any, str]:
-        if self.cache.closed: raise GitHubError("GitHub client is closed.")
+        if self._closed or self.cache.closed: raise GitHubError("GitHub client is closed.")
         record = self.cache.get(key)
         if record is not None and validate is not None:
             try: validate(record['body'])
             except (GitHubError,UnicodeError,TypeError,ValueError): record=None
         if record is not None and not refresh and time.time() - record["timestamp"] < CACHE_TTL:
+            if self._closed or self.cache.closed: raise GitHubError('GitHub client is closed.')
             return record["body"], "cache"
         try:
             body = loader()
             if validate is not None: validate(body)
         except GitHubError:
+            if self._closed or self.cache.closed: raise GitHubError('GitHub client is closed.') from None
             if record is not None:
                 return record["body"], "stale cache"
             raise
+        if self._closed or self.cache.closed: raise GitHubError('GitHub client is closed.')
         self.cache.put(key, body)
         return body, "network"
 
@@ -4570,6 +4694,11 @@ class GitHubClient:
 
     @staticmethod
     def _directory_entries(payload: Any, path: str) -> tuple[GitHubEntry,...]:
+        if isinstance(payload,dict):
+            if (set(payload)!={'entries','api_limit_reached'} or
+                    type(payload['api_limit_reached']) is not bool):
+                raise GitHubError('Invalid cached GitHub directory metadata.')
+            payload=payload['entries']
         if not isinstance(payload,list) or len(payload)>1000:
             raise GitHubError('Invalid cached GitHub directory listing.')
         rows=[]; seen=set()
@@ -4653,29 +4782,52 @@ class GitHubClient:
                 if directory or is_markdown(normalized):
                     seen.add(normalized); output.append({"path": normalized, "directory": directory})
             output.sort(key=lambda item: (not item["directory"], item["path"].casefold()))
-            return output
+            return {'entries':output,'api_limit_reached':len(payload)==1000}
         payload,source=self._get(key,refresh,download,lambda body:self._directory_entries(body,path))
+        if self._directory_limit(payload): source+=' · listing may be incomplete (1,000 API entries)'
         return self._directory_entries(payload,path),source
 
-    def cached_directory(self, loc: GitHubLocation, path: str = '', *,
-                         memory_only: bool = False) -> tuple[GitHubEntry,...] | None:
+    @staticmethod
+    def _directory_limit(payload: Any) -> bool:
+        # Legacy cached lists have no unfiltered count; 1,000 retained entries
+        # nevertheless proves that the API boundary was reached.
+        return payload['api_limit_reached'] if isinstance(payload,dict) else len(payload)==1000
+
+    def cached_directory_info(self, loc: GitHubLocation, path: str = '', *,
+                              memory_only: bool = False) -> tuple[tuple[GitHubEntry,...],bool] | None:
         if not loc.ref: return None
         path=_path(path); key=github_cache_key('directory',loc,path)
         cached=self.cache.peek(key) if memory_only else self.cache.get(key)
-        try: return self._directory_entries(cached.get('body') if cached else None,path)
+        body=cached.get('body') if cached else None
+        try:
+            entries=self._directory_entries(body,path)
+            return entries,self._directory_limit(body)
         except GitHubError: return None
+
+    def cached_directory(self, loc: GitHubLocation, path: str = '', *,
+                         memory_only: bool = False) -> tuple[GitHubEntry,...] | None:
+        listing=self.cached_directory_info(loc,path,memory_only=memory_only)
+        return listing[0] if listing is not None else None
+
+    def directory_limit_reached(self, loc: GitHubLocation, path: str = '') -> bool:
+        listing=self.cached_directory_info(loc,path,memory_only=True)
+        return listing[1] if listing is not None else False
 
 
 def directory_markdown(loc: GitHubLocation, entries: tuple[GitHubEntry, ...],
-                       max_bytes: int = 16*1024*1024) -> str:
+                       max_bytes: int = 16*1024*1024, *, api_limit_reached: bool = False) -> str:
     """Synthetic index with byte limits applied before escaping each link."""
     if len(entries)>1000: raise GitHubError('GitHub directory exceeds the entry budget.')
     title = f"{loc.owner}/{loc.repo} / {loc.path + '/' if loc.path else ''}"
     lines = ["# " + title + "\n\n", f"GitHub branch `{loc.ref}` · read-only directory\n\n"]
+    api_limit_reached=api_limit_reached or len(entries)==1000
+    if api_limit_reached:
+        lines.append('(GitHub returned its 1,000-entry directory limit; more entries may exist.)\n\n')
     if loc.path:
         lines.append("- [Parent directory](../)\n")
     if not entries:
-        lines.append("(No Markdown documents or subdirectories.)\n")
+        lines.append('(No Markdown documents or subdirectories'+
+                     (' among the returned entries' if api_limit_reached else '')+'.)\n')
     used=sum(len(line.encode('utf-8')) for line in lines)
     if used>max_bytes: raise GitHubError('GitHub directory header exceeds the document size budget.')
     # Percent-encoded hrefs can triple UTF-8 bytes, and Markdown label escaping
@@ -4762,7 +4914,9 @@ if sys.stdin.buffer.read(1) != b'\\x01':
 sys.stdin.close()
 sys.stdin = open(os.devnull)
 sys.argv = sys.argv[1:]
-sys.path[0] = os.path.dirname(os.path.abspath(sys.argv[0]))
+if sys.path and sys.path[0] == '':
+    del sys.path[0]
+sys.path.insert(0, os.path.dirname(os.path.abspath(sys.argv[0])))
 runpy.run_path(sys.argv[0], run_name='__main__')
 """
 
@@ -4999,6 +5153,8 @@ class Overlay:
     input_y: int = 0
     list_y: int = 0
     refresh: Callable[[Overlay],None] | None = None
+    field_rect: Rect | None = None
+    list_height: int = 0
 
 
 @dataclass(slots=True)
@@ -5079,9 +5235,9 @@ class GitHubIOWorker(SerialIOWorker):
     """One bounded network lane, independent of disk saves and state writes.
 
     Network reads have no document side effects. Shutdown drops queued reads
-    and completions; an already running request may finish its bounded timeout.
-    The client cache is closed before this worker, so it cannot publish state
-    after workspace ownership is released.
+    and completions; the client interrupts connected work before this closes.
+    Host DNS resolution may outlive the short join, but this daemon lane cannot
+    hold up interpreter exit or publish after its client cache is closed.
     """
     def __init__(self, capacity: int = 8):
         super().__init__(capacity)
@@ -5581,6 +5737,7 @@ class Workspace:
         self._pending_saves: dict[str,Path]={}; self._pending_opens: set[str]=set()
         self._open_serial=0
         self._closing=False; self._shutting_down=False
+        self._shutdown_error: MDBMError | None=None
         self._session_queued_signature: str | None=None
         self._recovery_queued_signature: str | None=None
         self._session_serial=0; self._recovery_serial=0
@@ -5742,8 +5899,9 @@ class Workspace:
                     else: g_H=parse_github_url(record['github'])
                     if g_H is None or not g_H.ref: continue
                     if g_H.directory:
-                        listing=github.cached_directory(g_H,g_H.path)
-                        source=directory_markdown(g_H,listing,files.max_bytes) if listing is not None else None
+                        listing=github.cached_directory_info(g_H,g_H.path)
+                        source=directory_markdown(g_H,listing[0],files.max_bytes,
+                            api_limit_reached=listing[1]) if listing is not None else None
                     else: source=github.cached_document(g_H)
                     doc=DocumentModel(source if source is not None else
                                       '# GitHub document not cached\n\nPress F5 to fetch this read-only document.\n',
@@ -5958,6 +6116,30 @@ class Workspace:
         key='recovery' if after is None else 'recovery-transaction-'+str(serial)
         if not self.submit_io(key,work,done,replace_pending=after is None):
             self._recovery_queued_signature=None
+
+    def _finish_persistence(self) -> None:
+        """Attempt each final write and release ownership after the disk drain."""
+        self._shutdown_error=None
+        store=self.store
+        if store is None: return
+        failures=[]
+        try:
+            if not self.clean_exit:
+                try:
+                    if not store.enabled and any(state.doc.dirty for state in self.documents):
+                        raise MDBMError('persistence is unavailable; latest unsaved text was not retained')
+                    self.persist_recovery()
+                except Exception as exc: failures.append('recovery: '+display_text(exc))
+            # One failed component must not prevent the other useful state
+            # from being retained. A completed explicit Discard stays final.
+            try: self.persist_session()
+            except Exception as exc: failures.append('session: '+display_text(exc))
+        finally:
+            try: store.close()
+            except Exception as exc: failures.append('ownership release: '+display_text(exc))
+        if failures:
+            self._shutdown_error=MDBMError('Shutdown persistence failed: '+'; '.join(failures))
+            self.diagnostics.append(str(self._shutdown_error))
 
     def _recovery_io(self, work: Callable[[],Any], done: Callable[[Any],None],
                      owner: Overlay | None = None, *, cancelled: Any = None) -> None:
@@ -6212,6 +6394,8 @@ class Workspace:
         return (self.store,self.files,self.active_document_id,self._open_serial,self.layout,
                 tuple((state.id,state.doc,state.doc.generation,state.doc.cursor,state.doc.anchor)
                       for state in self.documents),
+                tuple((tile,memory.scroll,memory.scroll_x,memory.row,memory.filter,
+                       frozenset(memory.expanded)) for tile,memory in self.memories.items()),
                 tuple((overlay.tag,overlay.index,overlay.scroll,overlay.editor,
                        overlay.editor.generation if overlay.editor else None)
                       for overlay in self.overlays))
@@ -6964,7 +7148,8 @@ class Workspace:
             resolved=self.github.resolve(loc)
             if resolved.directory:
                 entries,source=self.github.directory(resolved,resolved.path,refresh)
-                text=directory_markdown(resolved,entries,files.max_bytes)
+                text=directory_markdown(resolved,entries,files.max_bytes,
+                    api_limit_reached=self.github.directory_limit_reached(resolved,resolved.path))
             else:
                 text,source=self.github.document(resolved,refresh)
             if resolved.path or not resolved.directory:
@@ -7389,21 +7574,35 @@ class Workspace:
         rows=[]; expanded=self.memories[Tile.FILESYSTEM].expanded
         loc=self._active_state().github
         if loc is not None:
+            limits=set()
             def remote_visit(directory: str, depth: int) -> None:
-                if depth>32 or len(rows)>=20000: return
-                entries=self.github.cached_directory(loc,directory,memory_only=True)
-                if entries is None:
+                if depth>32:
+                    limits.add('depth limit (32) reached; deeper listings were not inspected'); return
+                if len(rows)>=20000:
+                    limits.add('20,000-row limit reached; more entries may exist'); return
+                listing=self.github.cached_directory_info(loc,directory,memory_only=True)
+                if listing is None:
                     if self.github_worker:
                         self._load_github_directory(loc,directory)
                     return
+                entries,api_limit_reached=listing
+                if api_limit_reached:
+                    limits.add('1,000-entry GitHub directory limit reached; more entries may exist')
                 for entry in entries:
+                    # A recursive child can fill the shared row budget. Check
+                    # again before the next sibling, including at every parent.
+                    if len(rows)>=20000:
+                        limits.add('20,000-row limit reached; more entries may exist'); return
                     path=PurePosixPath('/')/entry.path
                     rows.append((path,depth,entry.directory,False))
-                    if len(rows)>=20000: return
                     if entry.directory and self._tree_key(path,loc) in expanded:
                         remote_visit(entry.path,depth+1)
             remote_visit('',0)
             self.tree_cache=rows
+            if limits:
+                message='GitHub tree: '+' · '.join(sorted(limits,reverse=True))
+                if message not in self.diagnostics: self.diagnostics.append(message)
+                self.status(message,True)
             return rows
         if self.tree_worker:
             if self._closing or self._shutting_down: return []
@@ -8285,8 +8484,24 @@ class Workspace:
         if not self.overlays: return
         overlay=self.overlays[-1]
         if overlay.editor:
-            column=max(0,payload['x']-(overlay.rect.x+1)+overlay.field_scroll)
+            origin=overlay.field_rect.x if overlay.field_rect is not None else overlay.rect.x+1
+            column=max(0,payload['x']-origin+overlay.field_scroll)
             overlay.editor.move_to(cell_to_offset(overlay.editor.text,column,self.config.ascii))
+
+    def _move_overlay_selection(self, overlay: Overlay, delta: int, *,
+                                wrap: bool = True, scroll: bool = False) -> None:
+        count=len(overlay.actions) if overlay.kind=='confirm' else len(overlay.items)
+        if not count: return
+        previous=overlay.index
+        overlay.index=((overlay.index+delta)%count if wrap else
+                       max(0,min(count-1,overlay.index+delta)))
+        height=max(1,overlay.list_height)
+        if scroll: overlay.scroll=max(0,min(max(0,count-height),overlay.scroll+delta))
+        if overlay.index<overlay.scroll: overlay.scroll=overlay.index
+        elif overlay.index>=overlay.scroll+height: overlay.scroll=overlay.index-height+1
+        if overlay.index!=previous:
+            if overlay.kind=='theme': self.preview_theme(overlay)
+            elif overlay.kind=='workspace': self.preview_workspace(overlay)
 
     def escape(self) -> None:
         self._vim_pending=''
@@ -8478,7 +8693,9 @@ class Workspace:
             delta=-3 if event_type=='scroll_up' else 3
             if self.overlays:
                 overlay=self.overlays[-1]
-                overlay.scroll=max(0,overlay.scroll+delta)
+                if overlay.kind in ('menu','theme','palette','picker','workspace','settings','confirm'):
+                    self._move_overlay_selection(overlay,delta,wrap=False,scroll=True)
+                else: overlay.scroll=max(0,overlay.scroll+delta)
                 self.invalidate(); return
             if hit and hit.tile: self.dispatch('tile.scroll',{'tile':hit.tile.value,'delta':delta})
             return
@@ -8601,12 +8818,7 @@ class Workspace:
         if overlay.kind in ('menu','theme','palette','picker','workspace','settings'):
             if key in ('up','down','pageup','pagedown') and overlay.items:
                 delta={'up':-1,'down':1,'pageup':-8,'pagedown':8}[key]
-                overlay.index=(overlay.index+delta)%len(overlay.items)
-                height=max(1,overlay.rect.bottom-2-overlay.list_y)
-                if overlay.index<overlay.scroll: overlay.scroll=overlay.index
-                elif overlay.index>=overlay.scroll+height: overlay.scroll=overlay.index-height+1
-                if overlay.kind=='theme': self.preview_theme(overlay)
-                elif overlay.kind=='workspace': self.preview_workspace(overlay)
+                self._move_overlay_selection(overlay,delta)
                 return
             if overlay.kind=='menu':
                 if key=='right':
@@ -8620,8 +8832,8 @@ class Workspace:
                 elif command.startswith('menu.'): self.dispatch(command)
                 return
         if overlay.kind=='confirm':
-            if key in ('left','right','tab','s-tab'):
-                overlay.index=(overlay.index+(-1 if key in ('left','s-tab') else 1))%len(overlay.actions)
+            if key in ('left','right','up','down','tab','s-tab'):
+                self._move_overlay_selection(overlay,-1 if key in ('left','up','s-tab') else 1)
             return
         if overlay.kind in ('info','script'):
             if overlay.kind=='script' and key=='c-c': self.cancel_script(); return
@@ -9090,7 +9302,10 @@ class Workspace:
     def paint_overlay(self, canvas: Canvas, overlay: Overlay, stack_index: int) -> None:
         plane=200+stack_index*10
         width,height=canvas.width,canvas.height
-        available_h=max(1,height-2)
+        # A modal owns input already, so on short terminals its body can use
+        # the ribbon/status rows instead of hiding all operational controls.
+        compact=height<8
+        available_h=height if compact else height-2
         if overlay.kind=='menu':
             w=min(width,max(8,min(58,max((width_of(i.label)+4 for i in overlay.items),default=16))))
             h=min(available_h,len(overlay.items)+2)
@@ -9107,12 +9322,21 @@ class Workspace:
             if x+w>width:
                 parent=self.overlays[stack_index-1] if stack_index else None
                 x=parent.rect.x-w+1 if parent else width-w
-            x=max(0,min(width-w,x)); y=max(1,min(max(1,height-1-h),y))
-        else: x=max(0,(width-w)//2); y=max(1,(height-h)//2)
+            top=0 if compact else 1
+            x=max(0,min(width-w,x)); y=max(top,min(height-h-(0 if compact else 1),y))
+        else:
+            x=max(0,(width-w)//2); y=max(0 if compact else 1,(height-h)//2)
         overlay.rect=Rect(x,y,w,h)
         canvas.fill(overlay.rect,HOST_DIALOG,plane=plane)
         canvas.box(overlay.rect,HOST_FOCUS,plane, self.config.ascii)
         inner=overlay.rect.inset(1)
+        if h<=4:
+            # Keep the title/close row, then use the bottom border for content.
+            # At one row the title still supplies a visible close target.
+            inset=1 if w>2 else 0
+            inner=Rect(x+inset,y+1,w-2*inset,max(0,h-1))
+        overlay.field_rect=None
+        overlay.list_height=0
         if w>=5:
             title=' '+overlay.title+' '
             canvas.text(x+1,y,title,HOST_FOCUS,plane,Rect(x+1,y,max(0,w-5),1),self.config.ascii)
@@ -9125,8 +9349,8 @@ class Workspace:
             if overlay.editor:
                 overlay.input_y=inner.y
                 self.paint_field(canvas,overlay,Rect(inner.x,inner.y,inner.w,1),plane)
-                overlay.list_y=inner.y+(2 if inner.h>2 else 1)
-                if overlay.message and inner.h>2:
+                overlay.list_y=inner.y+(2 if inner.h>3 else 1)
+                if overlay.message and inner.h>3:
                     canvas.text(inner.x,inner.y+1,overlay.message,HOST_DIALOG,plane,Rect(inner.x,inner.y+1,inner.w,1),self.config.ascii)
             else:
                 if inner.h>=4:
@@ -9145,15 +9369,20 @@ class Workspace:
                 if inner.w>20: self.paint_button(canvas,'[ Cancel: Esc ]',Rect(inner.x+20,inner.bottom-1,min(16,inner.w-20),1),'overlay.cancel',plane)
         elif overlay.kind=='confirm':
             lines=textwrap.wrap(display_text(overlay.message,self.config.ascii),max(1,inner.w))
-            count=min(len(lines),max(0,inner.h-len(overlay.actions)-1))
+            capacity=min(len(overlay.actions),inner.h)
+            overlay.list_height=capacity
+            overlay.scroll=max(0,min(overlay.scroll,max(0,len(overlay.actions)-capacity)))
+            if overlay.index<overlay.scroll: overlay.scroll=overlay.index
+            elif capacity and overlay.index>=overlay.scroll+capacity: overlay.scroll=overlay.index-capacity+1
+            count=min(len(lines),max(0,inner.h-capacity-1))
             for offset,line in enumerate(lines[:count]): canvas.text(inner.x,inner.y+offset,line,HOST_DIALOG,plane,inner,self.config.ascii)
-            base=max(inner.y,inner.bottom-len(overlay.actions))
-            for i,(label,_) in enumerate(overlay.actions):
-                iy=base+i
-                if iy>=inner.bottom: break
+            base=inner.bottom-capacity
+            for offset in range(capacity):
+                i=overlay.scroll+offset; label=overlay.actions[i][0]; iy=base+offset
                 ink=HOST_SELECTED if i==overlay.index else HOST_DIALOG
                 r=Rect(inner.x,iy,inner.w,1); canvas.fill(r,ink,plane=plane)
-                canvas.text(inner.x,iy,('> ' if i==overlay.index else '  ')+label,ink,plane,r,self.config.ascii)
+                prefix=('> ' if i==overlay.index else '  ') if inner.w>=3 else ''
+                canvas.text(inner.x,iy,prefix+label,ink,plane,r,self.config.ascii)
                 self.add_hit(r,'overlay.action',{'row':i},role='overlay.row',z=plane)
         else:
             message=overlay.runner.output if overlay.runner else overlay.message
@@ -9179,6 +9408,7 @@ class Workspace:
 
     def paint_overlay_items(self, canvas: Canvas, overlay: Overlay, rect: Rect, plane: int) -> None:
         overlay.list_y=rect.y
+        overlay.list_height=rect.h
         overlay.scroll=max(0,min(overlay.scroll,max(0,len(overlay.items)-max(1,rect.h))))
         if overlay.index<overlay.scroll: overlay.scroll=overlay.index
         if overlay.index>=overlay.scroll+rect.h and rect.h: overlay.scroll=overlay.index-rect.h+1
@@ -9190,8 +9420,9 @@ class Workspace:
             if not item.enabled: ink=replace(ink,dim=True)
             if item.destructive: ink=replace(ink,fg='#ff9c9c')
             canvas.fill(Rect(rect.x,y,rect.w,1),ink,plane=plane)
-            label=('> ' if i==overlay.index else '  ')+item.label
-            canvas.text(rect.x,y,label,ink,plane,Rect(rect.x,y,max(0,rect.w-1),1),self.config.ascii)
+            prefix=('> ' if i==overlay.index else '  ') if rect.w>=3 else ''
+            label=prefix+item.label
+            canvas.text(rect.x,y,label,ink,plane,Rect(rect.x,y,max(0,rect.w-int(bool(item.children))),1),self.config.ascii)
             if item.children and rect.w: canvas.text(rect.right-1,y,'>',ink,plane)
             if i==overlay.hover and i!=overlay.index and rect.w:
                 canvas.put(rect.x,y,':',replace(HOST_DIALOG,underline=True),plane)
@@ -9199,8 +9430,15 @@ class Workspace:
                 self.add_hit(Rect(rect.x,y,rect.w,1),'overlay.row',{'row':i,'tag':overlay.tag},role='overlay.row',z=plane)
 
     def paint_field(self, canvas: Canvas, overlay: Overlay, rect: Rect, plane: int) -> None:
+        rect=rect.intersect(canvas.bounds)
+        overlay.field_rect=None
         if not overlay.editor or rect.w<1 or rect.h<1: return
+        overlay.field_rect=rect
         doc=overlay.editor; cursor=width_of(doc.text[:doc.cursor],self.config.ascii)
+        # Growing a field (or shortening its text) should reveal any prefix
+        # that now fits, while still reserving the end-of-text caret cell.
+        overlay.field_scroll=max(0,min(overlay.field_scroll,
+                                      max(0,width_of(doc.text,self.config.ascii)-rect.w+1)))
         if cursor<overlay.field_scroll: overlay.field_scroll=cursor
         elif cursor>=overlay.field_scroll+rect.w: overlay.field_scroll=cursor-rect.w+1
         canvas.fill(rect,HOST_FIELD,plane=plane); column=0
@@ -9320,14 +9558,12 @@ class Workspace:
                 io_worker=self.io_worker
                 io_worker.close(); self.io_worker=None
                 while io_worker.busy(): self._poll_io(io_worker)
-            if self.store:
-                try:
-                    if not self.clean_exit: self.persist_recovery()
-                    self.persist_session()
-                except (MDBMError,OSError) as exc:
-                    self.diagnostics.append('Shutdown recovery failed: '+display_text(exc))
-                self.store.close()
+            self._finish_persistence()
             self.app=None
+        # An original terminal exception (including KeyboardInterrupt) passes
+        # through the finally block unchanged. A normal return must report a
+        # failed final write instead of claiming successful shutdown.
+        if self._shutdown_error is not None: raise self._shutdown_error
 
 
 # Colours and styles for protected controls are host literals, never theme data.
@@ -9402,6 +9638,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument('--version',action='version',version='MDBM '+VERSION)
     args=parser.parse_args(argv)
     workspace: Workspace | None=None
+    reported_shutdown_error=False
     try:
         config=load_config(args.config)
         if args.validate_theme:
@@ -9447,13 +9684,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise MDBMError('Interactive mode requires a terminal. Use --snapshot or --diagnostics for headless output.')
         workspace.run(initial_github=remote); return 0
     except KeyboardInterrupt:
-        print('MDBM interrupted. Unsaved content was retained in recovery where writable.',file=sys.stderr)
+        message=('MDBM interrupted. Final persistence could not be completed.'
+                 if workspace is not None and getattr(workspace,'_shutdown_error',None) is not None else
+                 'MDBM interrupted. Unsaved content was retained in recovery where writable.')
+        print(message,file=sys.stderr)
         return 130
     except (MDBMError,OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError) as exc:
         print('MDBM: '+display_text(str(exc),not sys.stderr.isatty()),file=sys.stderr)
+        reported_shutdown_error=workspace is not None and exc is getattr(workspace,'_shutdown_error',None)
         return 2
     finally:
         if workspace is not None:
+            error=getattr(workspace,'_shutdown_error',None)
+            if error is not None and not reported_shutdown_error:
+                print('MDBM: '+display_text(str(error),not sys.stderr.isatty()),file=sys.stderr)
             workspace.github.close()
             if workspace.store: workspace.store.close()
 

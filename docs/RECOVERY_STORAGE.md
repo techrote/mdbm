@@ -438,3 +438,16 @@ Trash, while keeping unrelated buffers outside that operation's selection.
 Changing the workspace object cancels an older continuation rather than applying
 its decision to the replacement workspace. Actual file writes still use their
 captured source snapshots and normal disk-conflict checks.
+
+Shutdown first drains accepted disk work and acknowledges completed saves,
+then independently attempts the final recovery and session writes. Failure of
+one does not skip the other. An earlier recovery archive remains available
+when its replacement cannot be published, and ownership is released after the
+attempts. A completed explicit Discard is final: a later session-write failure
+does not recreate that discarded text.
+
+Final persistence failures are reported on standard error and make an otherwise
+normal CLI exit return code 2. An original terminal exception is preserved;
+KeyboardInterrupt still returns 130 and reports the failed component instead
+of claiming the latest unsaved text was retained. Interrupted startup loading
+keeps its existing session-preservation guard during these final writes.

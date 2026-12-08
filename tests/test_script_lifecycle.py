@@ -4,8 +4,10 @@ import contextlib
 import os
 from pathlib import Path
 import signal
+import subprocess
 import sys
 import time
+import zipfile
 
 import pytest
 import mdbm as m
@@ -41,6 +43,28 @@ def test_script_preserves_arguments_and_sibling_imports(tmp_path):
     assert 'sibling-ok' in runner.output
     import json
     assert json.loads(runner.output.splitlines()[1])==['space argument','; no shell','☃']
+
+
+@pytest.mark.parametrize('entry',['archive','empty'])
+def test_windows_bootstrap_keeps_isolated_runtime_paths(tmp_path,entry):
+    """An embedded interpreter starts with its stdlib ZIP, not a cwd slot."""
+    archive=tmp_path/'runtime standard library.zip'
+    with zipfile.ZipFile(archive,'w') as bundle:
+        bundle.writestr('runtime_probe.py',"VALUE='runtime-archive-ok'\n")
+    script(tmp_path,"VALUE='sibling-ok'\n",'sibling.py')
+    path=script(tmp_path,"import json, pkgutil, runtime_probe, sibling, sys\n"
+                "print(json.dumps([runtime_probe.VALUE,sibling.VALUE,sys.argv[1:],sys.path]))\n")
+    prefix="import sys\nsys.path.insert(0,sys.argv.pop(1))\n"
+    if entry=='empty': prefix+="sys.path.insert(0,'')\n"
+    result=subprocess.run([sys.executable,'-I','-S','-c',prefix+m._WINDOWS_SCRIPT_BOOTSTRAP,
+                           str(archive),str(path),'argument with spaces','雪'],
+                          input=b'\x01',capture_output=True,cwd=tmp_path,timeout=10)
+    assert result.returncode==0,result.stderr.decode('utf-8',errors='replace')
+    import json
+    runtime,sibling,args,paths=json.loads(result.stdout)
+    assert (runtime,sibling,args)==('runtime-archive-ok','sibling-ok',['argument with spaces','雪'])
+    assert str(archive) in paths and Path(paths[0]).samefile(tmp_path)
+    assert '' not in paths
 
 
 def test_script_flushes_incomplete_utf8_and_honours_byte_cap(tmp_path):

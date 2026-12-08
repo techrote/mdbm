@@ -30,6 +30,14 @@ on cancellation, normal completion or process teardown terminates remaining job
 members. No console-wide CTRL_C_EVENT is sent. This uses Windows nested-job support
 available on the supported modern Windows versions.
 
+The bootstrap prepends the script's directory while preserving configured runtime
+import paths. A normal `-c` launch may have an empty current-directory slot, but
+an isolated embedded interpreter starts with its standard-library ZIP instead.
+Replacing that first entry removed `pkgutil` and broke otherwise valid portable
+scripts. Cross-platform subprocess regressions run the exact gated bootstrap
+with an isolated ZIP import path, sibling modules and spaced/Unicode arguments;
+the relocated Windows evaluator also executes a real owned script.
+
 The Windows job/structure definitions follow Microsoft's
 [job-object documentation](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects),
 [assignment API](https://learn.microsoft.com/en-us/windows/win32/api/jobapi2/nf-jobapi2-assignprocesstojobobject),

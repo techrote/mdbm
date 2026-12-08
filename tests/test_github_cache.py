@@ -163,6 +163,20 @@ def test_canonical_slash_ref_url_roundtrips(host):
     assert m.parse_github_url('https://github.com/example/project/blob/feature/docs/nested/README.md',loc).key==loc.key
 
 
+@pytest.mark.parametrize('kind',['blob','tree','raw','raw-host'])
+@pytest.mark.parametrize('encoded_slash',['%2F','%2f'])
+def test_explicit_slash_ref_is_not_overridden_by_longer_current_ref(kind,encoded_slash):
+    current=m.GitHubLocation('example','project','release/docs/v2','index.md',False)
+    expected=m.GitHubLocation('example','project','release/docs',
+        'v2/guides' if kind=='tree' else 'v2/README.md',kind=='tree')
+    if kind=='raw-host':
+        url='https://raw.githubusercontent.com/example/project/release'+encoded_slash+'docs/'+expected.path
+    else:
+        url='https://github.com/example/project/'+kind+'/release'+encoded_slash+'docs/'+expected.path
+    assert m.parse_github_url(url,current)==expected
+    assert m.resolve_github_link(current,url)==expected
+
+
 @pytest.mark.parametrize('url',[
     'https://github.com:invalid/example/project',
     'https://github.com/example/project/blob/main/README.md\n',

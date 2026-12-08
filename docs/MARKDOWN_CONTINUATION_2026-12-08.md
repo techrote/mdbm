@@ -1,4 +1,6 @@
-# Footnote navigation and source mapping
+# Markdown navigation and source mapping
+
+## Footnotes
 
 Generated footnotes now receive destinations that cannot replace an authored
 heading ID. A document may contain headings named `Footnotes`, `fn-1` and
@@ -29,3 +31,22 @@ unchanged by this navigation repair.
 The semantic styles `footnote-ref`, `footnote-heading` and `footnote-marker`
 inherit existing link, heading and accent styles. This keeps default appearance
 compatible while allowing authors to style note navigation independently.
+
+## Bare URLs and linked images
+
+Bare HTTP/HTTPS links retain balanced parentheses in their path or query, such
+as `https://example.org/wiki/Function_(mathematics)`. Only excess trailing closing
+parentheses and the existing sentence punctuation are excluded from the target;
+the displayed prose remains unchanged. Trimming scans the candidate once and
+uses indices, so a long suffix of closing parentheses does not cause repeated
+copies. The parenthesis rule follows the
+[GFM autolink extension](https://github.github.com/gfm/#autolinks-extension-).
+This is a scoped URL repair, not a claim of complete GFM extension conformance.
+
+An image placeholder wrapped in an authored link now retains that link, including
+inside a table. This makes README badge/documentation links navigable while
+standalone images remain inert placeholders. External destinations still use the
+normal confirmation, and local destinations retain rooted file checks. Explicit
+Markdown link destinations and code spans keep their existing parser semantics.
+Fifteen targeted cases cover balanced/nested/excess parentheses, punctuation,
+long suffixes, linked and standalone images, tables, explicit links and code.

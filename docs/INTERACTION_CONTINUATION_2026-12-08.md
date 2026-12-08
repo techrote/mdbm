@@ -130,6 +130,40 @@ The combined selection, long-line, Unicode-geometry, Vim and core suite passed
 Prepend/ZWJ/flag clusters, whole-cluster delete/undo, and an independent outward
 rounding oracle for all positions in 400 seeded mixed-Unicode strings.
 
+## Short-terminal modal controls
+
+An input dialog or command palette could raise `IndexError` when a terminal
+shrunk to one or two rows: its field cursor indexed a cell below the canvas.
+Overlay rectangles now remain inside the viewport and field painting clips
+before indexing. On terminals shorter than eight rows, modals can use the
+ribbon/status space; very short bodies also use the bottom-border row for
+controls. At a single row, the title/close surface remains bounded and Escape
+still dismisses the modal; this does not promise a full form at that size.
+
+Confirmation actions now scroll to their keyboard selection. A default Cancel
+that was invisible at 32×6 remains a painted, clickable action, including an
+8×2 viewport. Up/Down follows the vertical action arrangement, alongside the
+existing Left/Right and Tab keys. Modal wheel scrolling previously snapped
+back to the old selection; it now advances the visible window and selection
+without wrapping at the ends. Theme/workspace wheel selection previews the
+same choice that keyboard selection would preview, and Escape still rolls it
+back.
+
+Fields record their actual painted origin for hit testing in tiny layouts.
+Expanding a field or shortening its text now clamps horizontal scroll so the
+prefix becomes visible when it fits. A real-PTY resize test exposed this second
+issue: the intact `NEEDLE` value reappeared as `EEDLE` after shrinking and
+expanding, even though no source characters were lost.
+
+Twenty-six focused tests cover resize chains from 80×24 through 1×1 and back,
+menu stacks, field/cursor/hit bounds, selected-action visibility, mouse/keyboard
+callback parity, wheel endpoints and preview rollback. Two of those tests use
+real POSIX PTYs: an input dialog survives an 8×2 resize with its complete value,
+and a 32×6 dirty-exit confirmation exposes a visible Cancel target that is
+clicked using actual SGR pointer input. Both preserve the source file and
+complete normal terminal cleanup. Native platform/font acceptance remains
+separate.
+
 ## Heading navigation
 
 Heading identifiers now reserve generated suffixes as well as literal names.
