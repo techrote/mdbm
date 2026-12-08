@@ -33,18 +33,19 @@ def test_legacy_whitespace_cannot_evade_aggregate_metadata_budget(tmp_path,monke
 
 
 @pytest.mark.parametrize('metadata_only',[True,False])
+@pytest.mark.parametrize('framing_newline',['\n','\r','\r\n'])
 def test_exact_legacy_metadata_budget_includes_framing_but_excludes_inline_text(
-        tmp_path,monkeypatch,metadata_only):
+        tmp_path,monkeypatch,metadata_only,framing_newline):
     store=m.StateStore(tmp_path/'state')
     try:
         texts=['\x00\\"é😀\n'*1000,'shared content'*1000]
         record=bundle(tmp_path,texts)
-        raw=json.dumps(record,ensure_ascii=True,indent=2)
+        raw=json.dumps(record,ensure_ascii=True,indent=2).replace('\n',framing_newline)
         # All bytes except the inline text JSON values are metadata: keys,
         # punctuation, indentation and enclosing document/envelope braces.
         metadata_bytes=len(raw.encode('utf-8'))-sum(len(json.dumps(text,ensure_ascii=True).encode('utf-8'))
                                                    for text in texts)
-        path=store.directory/'recovery.json'; path.write_text(raw,encoding='utf-8')
+        path=store.directory/'recovery.json'; path.write_bytes(raw.encode('utf-8'))
         monkeypatch.setattr(m,'RECOVERY_MANIFEST_BYTES',metadata_bytes)
         if metadata_only:
             recovered=store.recovery_metadata('recovery.json',32768)

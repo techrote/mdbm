@@ -63,6 +63,7 @@ def main():
             words=m.DocumentModel('word '*(size//5)+'last')
             words.move_to(len(words.text))
             timings['previous_word']=measured(lambda:words.move('word-left'),args.samples)
+            timings['select_word']=measured(lambda:words.select_word(size-2),args.samples)
             result['sizes'][str(size)]=timings
     rendered=json.dumps(result,indent=2)+'\n'
     if args.output:

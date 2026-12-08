@@ -3,6 +3,7 @@ import http.client
 import io
 import json
 import urllib.error
+from email.message import Message
 
 import pytest
 
@@ -143,3 +144,54 @@ def test_non_ascii_base64_failure_retains_valid_cached_document(monkeypatch):
     malformed={'type':'file','encoding':'base64','content':'\ud800','size':1}
     install_response(monkeypatch,Response(json.dumps(malformed).encode()))
     assert client.document(loc,refresh=True)==('# Retained','stale cache')
+
+
+def test_complete_json_in_truncated_http_response_is_not_accepted(monkeypatch):
+    class Socket:
+        def makefile(self, *args, **kwargs):
+            return io.BytesIO(b'HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{}')
+    response=http.client.HTTPResponse(Socket()); response.begin()
+    install_response(monkeypatch,response)
+    with pytest.raises(m.GitHubError,match='incomplete'):
+        m.GitHubClient()._request_json('https://api.github.com/repos/example/project',512)
+    assert response.closed
+
+
+@pytest.mark.parametrize('headers',[
+    [('Content-Length','-2')],
+    [('Content-Length','+2')],
+    [('Content-Length','2'),('Content-Length','3')],
+    [('Content-Length','2'),('Transfer-Encoding','chunked')],
+    [('Transfer-Encoding','gzip')],
+])
+def test_invalid_or_ambiguous_response_framing_is_rejected_before_body(monkeypatch,headers):
+    message=Message()
+    for key,value in headers: message[key]=value
+    response=Response(b'{}',message); install_response(monkeypatch,response)
+    with pytest.raises(m.GitHubError,match='framing'):
+        m.GitHubClient()._request_json('https://api.github.com/repos/example/project',512)
+    assert not response.reads and response.closed
+
+
+def test_duplicate_identical_content_lengths_are_accepted(monkeypatch):
+    message=Message(); message['Content-Length']='2'; message['Content-Length']='2'
+    response=Response(b'{}',message); install_response(monkeypatch,response)
+    assert m.GitHubClient()._request_json('https://api.github.com/repos/example/project',512)=={}
+
+
+def test_rejected_redirect_and_error_response_streams_are_closed(monkeypatch):
+    response=Response(b'{}'); _,handlers=install_response(monkeypatch,response)
+    client=m.GitHubClient()
+    client._request_json('https://api.github.com/repos/example/project',512)
+    redirected=io.BytesIO(b'ignored')
+    with pytest.raises(m.GitHubError,match='redirects'):
+        handlers[0].redirect_request(None,redirected,302,'redirect',{},'https://other.example/')
+    assert redirected.closed
+    body=io.BytesIO(b'ignored')
+    error=urllib.error.HTTPError('https://api.github.com/repos/example/project',403,'Forbidden',{},body)
+    class Opener:
+        def open(self,*args,**kwargs): raise error
+    monkeypatch.setattr(m.urllib.request,'build_opener',lambda *args:Opener())
+    with pytest.raises(m.GitHubError,match='rate-limited'):
+        client._request_json('https://api.github.com/repos/example/project',512)
+    assert body.closed

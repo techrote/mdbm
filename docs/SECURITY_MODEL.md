@@ -14,7 +14,7 @@ Every untrusted display string is converted to safe grapheme cells. C0/C1 contro
 
 ## Resource envelope
 
-Theme bytes ≤1 MiB; named objects ≤4096; nesting/reference depth ≤16; inheritance ≤8; each string ≤16 KiB; scene layers ≤64; art extent ≤256×256; total decoded art ≤262144 cells; animation frames ≤256; active tracks ≤32; configured FPS ≤30, default 12. Pattern evaluation is viewport-clipped and charged to a per-frame operation budget. Iteration bounds and finite numbers are validated before expansion. The host can disable all motion. Potentially flash-like whole-style, palette and visibility tracks remain capped at two transitions per second; spatial/shape animation may use the bounded theme cadence up to the 30 FPS ceiling. No inverse/blink style or full-screen inversion exists. Unfocused/invisible tracks pause.
+Theme bytes ≤1 MiB; named objects ≤4096; nesting/reference depth ≤16; inheritance ≤8; each string ≤16 KiB; scene layers ≤64; art extent ≤256×256; total decoded art ≤262144 cells; animation frames ≤256; active tracks ≤32; configured FPS ≤30, default 12. Pattern evaluation is viewport-clipped and charged to a per-frame operation budget. Iteration bounds and finite numbers are validated before expansion. The host can disable all motion. Potentially flash-like whole-style, palette and visibility tracks remain capped at two transitions per second; spatial/shape animation may use the bounded theme cadence up to the 30 FPS ceiling. Final composition also compares visible decoration with a fixed half-second anchor and holds changes exceeding one eighth of the viewport, across all properties, layers and cues. Host content and controls always remain current. This logical-cell cadence guard does not establish physical flash-threshold conformance. No inverse/blink style or full-screen inversion exists. Unfocused/invisible tracks pause.
 
 Files and recovery have explicit size limits. Undo uses bounded edit deltas rather than unbounded full-document snapshots. Background parsing has one running job and a latest-generation request, not an unbounded queue. Script output has a fixed byte budget while the pipe continues to drain.
 
@@ -23,6 +23,10 @@ buffer, including preserved CRLF endings and a UTF-8 BOM. Replace All computes
 its resulting byte and character sizes before allocating the replacement text.
 Rejected edits leave text and undo/redo history intact. A previously oversized
 buffer can still be reduced, including after restoring older recovery data.
+Whole-range edits trim unchanged source edges before recording an undo delta.
+Replace All prepares its bounded actual change before the existing confirmation;
+if that change cannot fit undo storage, the confirmation labels it as having no
+Undo and explains that it clears existing undo history.
 
 Editor cell geometry retains at most 64 line/display-mode maps per document,
 with at most 8192 sparse checkpoints per map and 32768 checkpoints across the
@@ -54,6 +58,16 @@ byte size or that full-document parsing has constant latency.
 ## File system
 
 Workspace operations reject traversal outside the canonical root and symbolic-link components, including safe-looking links pointing back into the root. `.mdbm` internals are not user mutation targets. Saves use a temporary sibling, content-fingerprint conflict checks and atomic publication. On POSIX, staging permission bits are applied **before** fsync so the same sync covers the file bytes and mode metadata; chmod/fsync failure preserves the original and removes the temporary sibling. Creation uses an exclusive no-clobber path. Reads and saves recheck path safety. Unix no-follow file flags are used where available. This is protection against malicious file names, links and ordinary concurrent edits, not a claim of isolation against a hostile process with the same OS account racing directory replacement. Windows junction/reparse behavior requires the native acceptance pass.
+
+The explicitly selected workspace root is resolved once, and its original
+spelling remains a recognized alias. This matters when Windows supplies an
+8.3 directory name through the working directory or launch arguments. Absolute
+targets under that chosen spelling map onto the canonical root before every
+descendant link/junction check; unrelated aliases are not accepted. Returned
+paths use their canonical spelling, and custom protected state paths receive
+the same root-alias normalization. Parent traversal and Windows device/stream
+names remain rejected. See Python's
+[Windows real-path behavior](https://docs.python.org/3.14/library/os.path.html#os.path.realpath).
 
 On POSIX, workspace document reads open with `O_NONBLOCK` before checking
 that the opened descriptor is a regular file. This prevents an externally

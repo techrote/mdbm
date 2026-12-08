@@ -1481,6 +1481,41 @@ class VisualContext:
     immersive: bool = False
 
 
+class DecorativeMotionGate:
+    """Bound aggregate large-area changes while keeping host content live.
+
+    Per-track sampling alone cannot constrain density, glyph coverage, phased
+    seeds, or overlapping cues. Compare the final visible decorative cells to
+    a fixed half-second anchor; a cumulative wipe cannot evade the area limit
+    by changing only a few cells in each adjacent frame. Theme glyphs occupy
+    exactly one cell, so restoring decoration cannot split a host grapheme.
+    This cell-domain rule is not a physical display flash certification.
+    """
+    def __init__(self) -> None:
+        self._key: tuple[Any,...] | None = None
+        self._anchor: tuple[Cell,...] = ()
+
+    def apply(self, canvas: Canvas, ctx: VisualContext, scene: Any) -> bool:
+        if ctx.motion in ('off','reduced'):
+            self._key=None; self._anchor=()
+            return False
+        key=(scene,canvas.width,canvas.height,math.floor(ctx.time*2),ctx.depth,
+             ctx.unicode,ctx.high_contrast,ctx.motion,ctx.seed,ctx.session_seed,ctx.immersive)
+        if key!=self._key:
+            self._key=key; self._anchor=tuple(canvas.cells)
+            return False
+        limit=max(1,len(canvas.cells)//8); changed=0
+        for current,anchor in zip(canvas.cells,self._anchor):
+            if current.plane==anchor.plane==0 and current!=anchor:
+                changed+=1
+                if changed>limit: break
+        if changed<=limit: return False
+        for index,(current,anchor) in enumerate(zip(canvas.cells,self._anchor)):
+            if current.plane==anchor.plane==0:
+                canvas.cells[index]=anchor
+        return True
+
+
 def pattern_sample(spec: Mapping[str,Any], x: int, y: int, w: int, h: int, seed: int,
                    phase: float = 0.0, density: float | None = None) -> tuple[str,float]:
     kind = spec['kind']; px,py = spec['period']; symbols = spec['glyphs']
@@ -1602,10 +1637,10 @@ class ThemePainter:
                 if track['cue']!=ctx.cue: continue
                 elapsed=max(0,ctx.time-ctx.cue_time)
             if not track['loop'] and elapsed>=track['duration']: continue
-            # Spatial motion is allowed to use the theme's bounded frame cadence; only
-            # potentially flash-like whole-style/palette/visibility tracks are forced
-            # through the <=2 Hz transition gate. This keeps crawler/moth/aurora motion
-            # fluid without weakening the host's anti-flash policy.
+            # Sparse spatial motion can use the bounded theme cadence. Style,
+            # palette and visibility tracks also have a local <=2 Hz gate;
+            # final composition independently limits aggregate large-area
+            # decorative changes across every property, layer and cue.
             sample_hz = 2.0 if track['property'] in FLASH_TRACK_PROPERTIES else float(min(30,self.theme.fps))
             if ctx.motion == 'high' and track['property'] not in FLASH_TRACK_PROPERTIES:
                 sample_hz = float(min(30,max(self.theme.fps,18)))
@@ -2122,13 +2157,37 @@ class DocumentModel:
         self._line_starts=starts
         self.generation+=1; self.last_edit=time.monotonic(); self.goal_column=None
 
+    def _minimal_change(self, start: int, end: int, inserted: str) -> tuple[int,int,str]:
+        """Retain only changed source, comparing long common edges in chunks."""
+        limit=min(end-start,len(inserted)); prefix=0
+        while prefix<limit:
+            stop=min(limit,prefix+65536)
+            old=self.text[start+prefix:start+stop]; new=inserted[prefix:stop]
+            if old!=new:
+                prefix+=next(i for i,(a,b) in enumerate(zip(old,new)) if a!=b)
+                break
+            prefix=stop
+        limit=min(end-start-prefix,len(inserted)-prefix); suffix=0
+        while suffix<limit:
+            count=min(65536,limit-suffix)
+            old=self.text[end-suffix-count:end-suffix]
+            new=inserted[len(inserted)-suffix-count:len(inserted)-suffix]
+            if old!=new:
+                suffix+=next(i for i,(a,b) in enumerate(zip(reversed(old),reversed(new))) if a!=b)
+                break
+            suffix+=count
+        return start+prefix,end-suffix,inserted[prefix:len(inserted)-suffix]
+
     def replace_range(self, start: int, end: int, inserted: str,
                       cursor: int | None = None, anchor: int | None = None) -> None:
         start,end=max(0,min(len(self.text),start)),max(0,min(len(self.text),end))
         if end<start: start,end=end,start
         length=len(self.text)-(end-start)+len(inserted)
+        if length>self.max_chars and length>len(self.text):
+            raise MDBMError('Document edit exceeds the configured size budget.')
         after=max(0,min(length,start+len(inserted) if cursor is None else cursor))
         anchor=None if anchor is None else max(0,min(length,anchor))
+        start,end,inserted=self._minimal_change(start,end,inserted)
         delta=EditDelta(start,self.text[start:end],inserted,self.cursor,self.anchor,after,anchor)
         if delta.deleted==delta.inserted:
             self.cursor=max(0,min(len(self.text),after)); self.anchor=anchor; return
@@ -2138,19 +2197,25 @@ class DocumentModel:
         while self.undo_stack and (self.undo_bytes>MAX_UNDO_BYTES or len(self.undo_stack)>MAX_UNDO_STEPS):
             self.undo_bytes-=self.undo_stack.popleft().size
 
-    def replace_all(self, needle: str, value: str) -> int:
-        """Replace nonoverlapping literal matches as one bounded undo step."""
+    def _plan_replace_all(self, needle: str, value: str) -> tuple[int,int,int,str]:
+        """Return match count and the bounded minimal source replacement."""
         if self.readonly: raise MDBMError('GitHub document is read-only.')
         if not needle: raise MDBMError('Find text must not be empty.')
         count=self.text.count(needle)
-        if not count: return 0
+        if not count: return 0,0,0,''
         # A small search term and a large replacement can otherwise allocate
         # gigabytes before replace_range gets to enforce the document cap.
         length=len(self.text)+count*(len(value)-len(needle))
         source_bytes=self._utf8_bytes+count*(len(value.encode('utf-8'))-len(needle.encode('utf-8')))
         newlines=self.line_count-1+count*(value.count('\n')-needle.count('\n'))
         self._check_edit_budget(length,source_bytes,newlines)
-        self.replace_range(0,len(self.text),self.text.replace(needle,value),cursor=0)
+        start,end,inserted=self._minimal_change(0,len(self.text),self.text.replace(needle,value))
+        return count,start,end,inserted
+
+    def replace_all(self, needle: str, value: str) -> int:
+        """Replace nonoverlapping literal matches as one bounded undo step."""
+        count,start,end,inserted=self._plan_replace_all(needle,value)
+        if count: self.replace_range(start,end,inserted,cursor=0)
         return count
 
     def insert(self, text: str, sanitize: bool = True) -> None:
@@ -2198,15 +2263,20 @@ class DocumentModel:
             if m.end()>self.cursor: return m.end()
         return min(len(self.text),self.cursor+1)
 
-    def move_to(self, position: int, selecting: bool = False) -> None:
+    def _snap_position(self, position: int, *, forward: bool = False) -> int:
         position=max(0,min(len(self.text),int(position)))
+        if self.text.isascii(): return position
         row=self.row_of(position); start=self.line_start(row); offset=position-start
         if offset and position<self.line_end(row) and not self._geometry(row,False,4).source_ascii:
             checkpoint=self._source_checkpoint(row,offset)
             for match in GRAPHEMES.finditer(self.text,start+checkpoint,self.line_end(row)):
                 if match.start()<position<match.end():
-                    position=match.start(); break
+                    return match.end() if forward else match.start()
                 if match.start()>=position: break
+        return position
+
+    def move_to(self, position: int, selecting: bool = False) -> None:
+        position=self._snap_position(position)
         if selecting:
             if self.anchor is None: self.anchor=self.cursor
         else: self.anchor=None
@@ -2238,6 +2308,10 @@ class DocumentModel:
             match=regex.search(r'\w+|[^\w\s]+',self.text,flags=regex.REVERSE,endpos=self.cursor)
             target=match.start() if match else 0
         self.move_to(target,selecting)
+        # Regex word classes can divide one grapheme (ZWJ and Prepend
+        # characters are examples). Flooring a forward target would return
+        # to the original caret and trap repeated Ctrl+Right/Vim word moves.
+        if direction=='word-right' and self.cursor<target: self.cursor=self.boundary(1)
         self.goal_column=goal
 
     def delete(self, backward: bool = False) -> None:
@@ -2248,12 +2322,19 @@ class DocumentModel:
 
     def select_word(self, position: int) -> None:
         self.goal_column=None
-        row=self.row_of(position); start=self.line_start(row); offset=position-start
-        line=self.line(row)
-        if offset==len(line) and offset: offset-=1
-        for match in regex.finditer(r'\w+|[^\w\s]+|\s+',line):
-            if match.start()<=offset<match.end():
-                self.anchor=start+match.start(); self.cursor=start+match.end(); return
+        row=self.row_of(position); start=self.line_start(row); end=self.line_end(row)
+        if end>start and start<=position<=end:
+            point=min(position,end-1)
+            # Reverse from the pointed character to this token's beginning,
+            # then extend forward. Double-click/word-drag must not enumerate
+            # every preceding word on a horizontally scrolled source line.
+            pattern=r'\w+|[^\w\s]+|\s+'
+            left=regex.match(pattern,self.text,pos=start,endpos=point+1,flags=regex.REVERSE)
+            if left:
+                right=regex.match(pattern,self.text,pos=left.start(),endpos=end)
+                if right:
+                    self.anchor=self._snap_position(left.start())
+                    self.cursor=self._snap_position(right.end(),forward=True); return
         self.anchor=position; self.cursor=position
 
     def select_line(self, position: int) -> None:
@@ -2280,19 +2361,30 @@ class DocumentModel:
 # =============================================================================
 class SafeFiles:
     def __init__(self, root: Path, max_bytes: int = 16*1024*1024):
-        self.root=root.expanduser().resolve(strict=True)
+        self._input_root=Path(os.path.abspath(root.expanduser()))
+        self.root=self._input_root.resolve(strict=True)
         if not self.root.is_dir(): raise PathError('Workspace root must be a directory.')
         self.max_bytes=max_bytes
         self.protected_paths: tuple[Path,...]=()
 
+    def _map_root_alias(self, path: Path) -> Path:
+        # Windows cwd/launch arguments can retain an 8.3 root spelling while
+        # Path.resolve expands it. The explicitly selected root is an accepted
+        # alias; map its suffix onto the canonical root before checking every
+        # descendant for links/junctions. Unrelated aliases remain untrusted.
+        try: relative=path.relative_to(self._input_root)
+        except ValueError: return path
+        return self.root/relative
+
     def resolve(self, path: str | Path, allow_root: bool = False, allow_state: bool = False) -> Path:
         p=Path(path)
         if not p.is_absolute(): p=self.root/p
-        p=Path(os.path.abspath(p))
+        p=self._map_root_alias(Path(os.path.abspath(p)))
         try: relative=p.relative_to(self.root)
         except ValueError: raise PathError('Path escapes the workspace root.') from None
         if not relative.parts and not allow_root: raise PathError('The workspace root is not a file target.')
-        if not allow_state and (any(part.casefold()=='.mdbm' for part in relative.parts) or any(p==root or p.is_relative_to(root) for root in getattr(self,'protected_paths',()))):
+        protected=(self._map_root_alias(Path(os.path.abspath(root))) for root in self.protected_paths)
+        if not allow_state and (any(part.casefold()=='.mdbm' for part in relative.parts) or any(p==root or p.is_relative_to(root) for root in protected)):
             raise PathError('MDBM recovery/state paths are protected.')
         if any(unsafe_codepoint(ch) for ch in str(relative)):
             raise PathError('Control characters in paths are not accepted.')
@@ -2303,9 +2395,10 @@ class SafeFiles:
             current=current/part
             if current.is_symlink() or getattr(current,'is_junction',lambda:False)():
                 raise PathError('Symbolic links and junctions are not accepted for workspace operations.')
-        if not p.resolve(strict=False).is_relative_to(self.root):
+        resolved=p.resolve(strict=False)
+        if not resolved.is_relative_to(self.root):
             raise PathError('Resolved path escapes the workspace root.')
-        return p
+        return resolved
 
     def raw_read(self, path: Path, *, cancelled: Callable[[],bool] | None = None) -> tuple[bytes,Fingerprint]:
         if cancelled is not None and cancelled(): raise CancelledWork()
@@ -2603,6 +2696,8 @@ def _process_alive(pid: Any) -> bool:
 
 RECOVERY_MANIFEST_BYTES = 16 * 1024 * 1024
 RECOVERY_PAGE_SIZE = 24
+RECOVERY_METADATA_CACHE_BYTES = 4 * 1024 * 1024
+RECOVERY_METADATA_CACHE_ENTRIES = 128
 _RECOVERY_NAME = re.compile(r'recovery(?:-[0-9a-f]{32})?\.json\Z')
 _STATE_LEASE_NAME = re.compile(r'lease-[0-9a-f]{32}\.json\Z')
 _RECOVERY_BLOB = re.compile(r'content-([0-9a-f]{64})\.bin\Z')
@@ -2678,15 +2773,20 @@ class RecoveryJSONReader:
     copy, and inventory never materializes document text.
     """
     def __init__(self, stream: Any, max_bytes: int, metadata_only: bool, file_bytes: int = 0,
-                 cancelled: Callable[[],bool] | None = None):
+                 cancelled: Callable[[],bool] | None = None, *, hash_contents: bool = False):
         self.stream=stream; self.buffer=''; self.position=0
         self.max_bytes=max_bytes; self.metadata_only=metadata_only
         self.metadata_bytes=0; self.file_bytes=file_bytes; self.cancelled=cancelled
+        self.content_hash=hashlib.sha256() if hash_contents else None
+        self.content_bytes=0
 
     def peek(self) -> str:
         if self.position==len(self.buffer):
             if self.cancelled is not None and self.cancelled(): raise CancelledWork()
             self.buffer=self.stream.read(65536); self.position=0
+            if self.content_hash is not None:
+                raw=self.buffer.encode('utf-8')
+                self.content_hash.update(raw); self.content_bytes+=len(raw)
         return self.buffer[self.position:self.position+1]
 
     def _charge_metadata(self, size: int) -> None:
@@ -2780,6 +2880,13 @@ class RecoveryJSONReader:
         return result
 
 
+@dataclass(frozen=True, slots=True)
+class RecoveryMetadataCacheEntry:
+    revision: tuple[int,int,int,int,int]
+    digest: str
+    encoded: bytes
+
+
 class StateStore:
     """Atomic private state, kernel-backed ownership and bounded recovery blobs."""
     def __init__(self, directory: Path):
@@ -2787,6 +2894,8 @@ class StateStore:
         self.enabled=True; self.owns_lock=False; self.diagnostics: list[str]=[]
         self.max_recovery_bytes=16*1024*1024; self.storage_limit: int | None=None
         self._owner_guard: StateFileLock | None=None
+        self._metadata_cache: collections.OrderedDict[tuple[str,int,int,int],RecoveryMetadataCacheEntry]=collections.OrderedDict()
+        self._metadata_cache_bytes=0
         try:
             if any(p.is_symlink() or getattr(p,'is_junction',lambda:False)() for p in (self.directory,*self.directory.parents)):
                 raise MDBMError('State directory must not be a symlink or junction.')
@@ -2934,7 +3043,9 @@ class StateStore:
         try:
             if not stat.S_ISREG(os.fstat(fd).st_mode):
                 raise MDBMError('Recovery material is not a regular file.')
-            return os.fdopen(fd,'r',encoding='utf-8') if text else os.fdopen(fd,'rb')
+            # Preserve CRLF syntax bytes for metadata budgets and fingerprints.
+            # JSON already defines its own whitespace/escaped-string rules.
+            return os.fdopen(fd,'r',encoding='utf-8',newline='') if text else os.fdopen(fd,'rb')
         except BaseException:
             os.close(fd)
             raise
@@ -2950,17 +3061,85 @@ class StateStore:
             raise MDBMError('Invalid recovery snapshot name.')
         with self._open_recovery_regular(self._path(name)) as stream:
             info=os.fstat(stream.fileno())
+        return self._stat_revision(info)
+
+    @staticmethod
+    def _stat_revision(info: os.stat_result) -> tuple[int,int,int,int,int]:
         return (info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns)
+
+    def _forget_recovery_metadata(self, key: tuple[str,int,int,int]) -> None:
+        entry=self._metadata_cache.pop(key,None)
+        if entry is not None: self._metadata_cache_bytes-=len(entry.encoded)
+
+    def _remember_recovery_metadata(self, key: tuple[str,int,int,int],
+                                    revision: tuple[int,int,int,int,int], digest: str,
+                                    record: Mapping[str,Any], metadata_bytes: int) -> None:
+        # Conservatively allow six ASCII output bytes per raw metadata byte.
+        # Skip unusually large metadata before serialization can allocate an
+        # oversized temporary cache value. Source text was never captured.
+        if metadata_bytes>RECOVERY_METADATA_CACHE_BYTES//6 or RECOVERY_METADATA_CACHE_ENTRIES<1: return
+        try:
+            encoded=json.dumps(record,ensure_ascii=True,separators=(',',':'),allow_nan=False).encode('utf-8')
+            if len(encoded)>RECOVERY_METADATA_CACHE_BYTES: return
+            json.loads(encoded)  # Ensure a detached whole-envelope copy also parses within recursion limits.
+        except (TypeError,ValueError,OverflowError,RecursionError): return
+        self._forget_recovery_metadata(key)
+        while self._metadata_cache and (len(self._metadata_cache)>=RECOVERY_METADATA_CACHE_ENTRIES or
+                self._metadata_cache_bytes+len(encoded)>RECOVERY_METADATA_CACHE_BYTES):
+            self._forget_recovery_metadata(next(iter(self._metadata_cache)))
+        self._metadata_cache[key]=RecoveryMetadataCacheEntry(revision,digest,encoded)
+        self._metadata_cache_bytes+=len(encoded)
+
+    @staticmethod
+    def _recovery_stream_digest(stream: Any, file_bytes: int,
+                                cancelled: Callable[[],bool] | None) -> str:
+        digest=hashlib.sha256(); size=0
+        while True:
+            if cancelled is not None and cancelled(): raise CancelledWork()
+            text=stream.read(65536)
+            if not text: break
+            raw=text.encode('utf-8'); size+=len(raw)
+            if size>file_bytes:
+                raise MDBMError('Recovery archive changed while reading; refresh inventory.')
+            digest.update(raw)
+        if size!=file_bytes:
+            raise MDBMError('Recovery archive changed while reading; refresh inventory.')
+        return digest.hexdigest()
 
     def _read_recovery(self, name: str, max_bytes: int, metadata_only: bool = False,
                        cancelled: Callable[[],bool] | None = None) -> dict[str,Any]:
         if not _RECOVERY_NAME.fullmatch(name): raise MDBMError('Invalid recovery snapshot name.')
         path=self._path(name)
         maximum=MAX_OPEN_DOCUMENTS*(6*max_bytes+RECOVERY_MANIFEST_BYTES)+RECOVERY_MANIFEST_BYTES
+        key=(name,max_bytes,RECOVERY_MANIFEST_BYTES,MAX_OPEN_DOCUMENTS)
         with self._open_recovery_regular(path,text=True) as stream:
-            file_bytes=os.fstat(stream.fileno()).st_size
+            info=os.fstat(stream.fileno()); file_bytes=info.st_size
             if file_bytes>maximum: raise MDBMError('Recovery exceeds its aggregate size limit.')
-            record=RecoveryJSONReader(stream,max_bytes,metadata_only,file_bytes,cancelled).read()
+            revision=self._stat_revision(info)
+            cached=self._metadata_cache.get(key) if metadata_only else None
+            if cached is not None:
+                if cached.revision==revision:
+                    # File timestamps alone cannot establish byte identity,
+                    # particularly after same-size edits or on Windows. Hash
+                    # every candidate hit before reusing metadata for Restore,
+                    # Discard, ownership checks or blob reachability.
+                    try:
+                        digest=self._recovery_stream_digest(stream,file_bytes,cancelled)
+                        current_revision=self._stat_revision(os.fstat(stream.fileno()))
+                    except (OSError,UnicodeError,MDBMError,ValueError):
+                        self._forget_recovery_metadata(key)
+                        raise
+                    if current_revision!=revision:
+                        self._forget_recovery_metadata(key)
+                        raise MDBMError('Recovery archive changed while reading; refresh inventory.')
+                    if digest==cached.digest:
+                        self._metadata_cache.move_to_end(key)
+                        return json.loads(cached.encoded)
+                    stream.seek(0)
+                self._forget_recovery_metadata(key)
+            reader=RecoveryJSONReader(stream,max_bytes,metadata_only,file_bytes,cancelled,hash_contents=metadata_only)
+            record=reader.read()
+            completed_revision=self._stat_revision(os.fstat(stream.fileno()))
         schema=record.get('schema')
         if schema not in ('mdbm-recovery/1.0','mdbm-recovery/2.0','mdbm-recovery/3.0'):
             raise MDBMError('Unsupported recovery format.')
@@ -3009,6 +3188,9 @@ class StateStore:
                 if len(raw)>max_bytes: raise MDBMError('Recovery source exceeds its size limit.')
                 if hashlib.sha256(raw).hexdigest()!=item.get('digest'):
                     raise MDBMError('Recovery text failed its integrity check.')
+        if (metadata_only and reader.content_hash is not None and reader.content_bytes==file_bytes
+                and completed_revision==revision):
+            self._remember_recovery_metadata(key,revision,reader.content_hash.hexdigest(),record,reader.metadata_bytes)
         return record
 
     def _require_recovery_enabled(self) -> None:
@@ -3454,6 +3636,7 @@ class StateStore:
             if isinstance(existing,dict) and existing.get('token')==self.token:
                 with contextlib.suppress(OSError,MDBMError): self._path('lock.json').unlink()
         self.owns_lock=False; self.enabled=False
+        self._metadata_cache.clear(); self._metadata_cache_bytes=0
         if self._owner_guard: self._owner_guard.close(); self._owner_guard=None
 
     def __del__(self) -> None:
@@ -4295,11 +4478,24 @@ class GitHubClient:
             "X-GitHub-Api-Version": "2022-11-28"})
         class NoRedirect(urllib.request.HTTPRedirectHandler):
             def redirect_request(self, req, fp, code, msg, headers, newurl):
+                if fp is not None:
+                    with contextlib.suppress(OSError): fp.close()
                 raise GitHubError("GitHub API redirects are not followed.")
         deadline=time.monotonic()+self.timeout
         try:
             with urllib.request.build_opener(NoRedirect()).open(req, timeout=self.timeout) as response:
-                if response.headers.get("Content-Length") and int(response.headers["Content-Length"]) > limit:
+                lengths=(response.headers.get_all('Content-Length', [])
+                         if hasattr(response.headers,'get_all') else
+                         [response.headers['Content-Length']] if 'Content-Length' in response.headers else [])
+                encodings=(response.headers.get_all('Transfer-Encoding', [])
+                           if hasattr(response.headers,'get_all') else
+                           [response.headers['Transfer-Encoding']] if 'Transfer-Encoding' in response.headers else [])
+                if (any(not re.fullmatch(r'[0-9]{1,20}',value.strip()) for value in lengths) or
+                        len({int(value) for value in lengths})>1 or
+                        (encodings and (lengths or len(encodings)!=1 or encodings[0].strip().lower()!='chunked'))):
+                    raise GitHubError('Invalid GitHub HTTP response framing.')
+                expected_length=int(lengths[0]) if lengths else None
+                if expected_length is not None and expected_length > limit:
                     raise GitHubError("GitHub response exceeds the size budget.")
                 raw=bytearray()
                 while True:
@@ -4311,6 +4507,10 @@ class GitHubClient:
                     if not chunk: break
                     raw.extend(chunk)
                     if len(raw)>limit: raise GitHubError("GitHub response exceeds the size budget.")
+                # HTTPResponse.read1() quietly returns EOF on a short fixed-length
+                # body, even when the bytes happen to form valid standalone JSON.
+                if expected_length is not None and len(raw)!=expected_length:
+                    raise GitHubError('GitHub HTTP response was incomplete.')
                 payload=json.loads(raw.decode('utf-8'))
                 pending=[(payload,0)]; remaining=100000
                 while pending:
@@ -4323,6 +4523,7 @@ class GitHubClient:
                     pending.extend((child,depth+1) for child in values if isinstance(child,(dict,list)))
                 return payload
         except urllib.error.HTTPError as exc:
+            with contextlib.suppress(OSError): exc.close()
             if exc.code in (401, 403, 429):
                 raise GitHubError("GitHub API unavailable or rate-limited (public read-only mode).") from None
             if exc.code == 404:
@@ -5398,6 +5599,7 @@ class Workspace:
         self.terminal_focused=True; self.clock=0.; self.last_tick=time.monotonic()
         self.cue='startup'; self.cue_time=0.; self.session_seed=int.from_bytes(os.urandom(4),'little')
         self.last_canvas: Canvas | None=None; self.last_damage=0; self.frame_ms: collections.deque[float]=collections.deque(maxlen=512)
+        self._decorative_motion=DecorativeMotionGate()
         self.screen_cursor=Point(x=0,y=0); self.show_cursor=False
         self._dirty_known=self.doc.dirty; self._last_recovery_time=0.; self._last_session_time=0.
         self._session_signature=''; self._recovery_signature=''
@@ -5917,7 +6119,7 @@ class Workspace:
         remaining_count=len(docs)-count
         same_root=record.get('root')==str(self.files.root)
         if mutable is None:
-            mutable=self.store.can_modify_recovery(name,record) and name!=self.store.recovery_name
+            mutable=name!=self.store.recovery_name and self.store.can_modify_recovery(name,record)
         message=f'Recover unsaved text for {count} document(s)? Source files will not be overwritten.'
         if remaining_count: message+=f' {remaining_count} other document(s) remain saved for later.'
         if inventory:
@@ -5939,11 +6141,10 @@ class Workspace:
         if getattr(self,'_pending_saves',None):
             self.status('Wait for file saves to finish before restoring recovery.',True); return
         store=self.store; files=self.files
-        mutable=store.can_modify_recovery(name,metadata) and name!=store.recovery_name
         loading=Overlay('picker','Loading recovery snapshot',message='Esc cancels restoration; the saved snapshot is retained.',
                         items=[MenuItem('Reading and checking saved text…',enabled=False)])
         self.push_overlay(loading)
-        def prepare(cancelled: Callable[[],bool]) -> tuple[dict[str,Any],tuple[DocumentModel,...]]:
+        def prepare(cancelled: Callable[[],bool]) -> tuple[dict[str,Any],tuple[DocumentModel,...],bool]:
             record=store.read_recovery(name,files.max_bytes,expected_metadata=metadata,cancelled=cancelled)
             if record.get('root')!=str(files.root): raise MDBMError('Recovery belongs to a different workspace.')
             records=self._recovery_records(record)
@@ -5952,15 +6153,17 @@ class Workspace:
             for item in records:
                 if cancelled(): raise CancelledWork()
                 models.append(self._document_from_recovery(item,files))
-            return record,tuple(models)
-        def restored(prepared: tuple[dict[str,Any],tuple[DocumentModel,...]]) -> None:
+            if cancelled(): raise CancelledWork()
+            mutable=name!=store.recovery_name and store.can_modify_recovery(name,metadata)
+            return record,tuple(models),mutable
+        def restored(prepared: tuple[dict[str,Any],tuple[DocumentModel,...],bool]) -> None:
             if getattr(self,'_closing',False) or getattr(self,'_shutting_down',False): return
             self.close_overlay(False)
             if self.store is not store or self.files is not files:
                 self.status('Recovery cancelled: workspace changed.'); return
             if getattr(self,'_pending_saves',None):
                 self.status('Recovery paused: a file save is in progress. The snapshot is retained.',True); return
-            record,models=prepared
+            record,models,mutable=prepared
             if record.get('schema')=='mdbm-recovery/1.0': self.restore_recovery(record,_prepared=models[0])
             else: self.restore_recovery_bundle(record,active,_prepared=models)
             remaining=[item for item in self._recovery_records(record)
@@ -5984,7 +6187,7 @@ class Workspace:
     def _discard_recovery_snapshot(self, name: str, metadata: Mapping[str,Any], active: Path | None,
                                    inventory: bool = False) -> None:
         assert self.store is not None
-        store=self.store
+        store=self.store; maximum=self.files.max_bytes
         remaining=[item for item in self._recovery_records(metadata)
                    if active is not None and item.get('path')!=str(active)]
         # Metadata-only legacy records omit text, so selective migration must
@@ -5994,14 +6197,34 @@ class Workspace:
             if remaining:
                 if metadata.get('schema')=='mdbm-recovery/3.0': remainder=dict(metadata,documents=remaining)
                 else:
-                    full=store.read_recovery(name,self.files.max_bytes)
+                    full=store.read_recovery(name,maximum)
                     remainder=dict(full,documents=[item for item in self._recovery_records(full)
                                    if item.get('path')!=str(active)])
             store.discard_recovery(name,remainder,expected_metadata=metadata)
-        def finished(value: Any) -> None:
-            self.status('Recovery selection discarded; source files were not changed.')
-            if inventory: self.show_recovery_inventory()
-        self._recovery_io(discard,finished)
+        notice='Recovery selection discarded; source files were not changed.'
+        if inventory: self._recovery_inventory_write(discard,lambda value:notice)
+        else: self._recovery_io(discard,lambda value:self.status(notice))
+
+    def _recovery_completion_context(self) -> tuple[Any,...]:
+        # A command is added to action_log after its callback returns, so that
+        # log cannot fence a continuation captured *inside* the same command.
+        # Use the actual document, navigation and modal context instead.
+        return (self.store,self.files,self.active_document_id,self._open_serial,self.layout,
+                tuple((state.id,state.doc,state.doc.generation,state.doc.cursor,state.doc.anchor)
+                      for state in self.documents),
+                tuple((overlay.tag,overlay.index,overlay.scroll,overlay.editor,
+                       overlay.editor.generation if overlay.editor else None)
+                      for overlay in self.overlays))
+
+    def _recovery_inventory_write(self, work: Callable[[],Any],
+                                  notice: Callable[[Any],str]) -> None:
+        context=self._recovery_completion_context()
+        def done(value: Any) -> None:
+            self.status(notice(value))
+            if context==self._recovery_completion_context(): self.show_recovery_inventory()
+        # Explicit writes are never cancelled by a later modal action. Only
+        # their automatic return to the inventory belongs to the old context.
+        self._recovery_io(work,done)
 
     def show_recovery_inventory(self, offset: int = 0,
                                 cursors: tuple[tuple[int,str], ...] = ()) -> None:
@@ -6095,18 +6318,22 @@ class Workspace:
         loading=Overlay('picker','Inspecting recovery snapshot',message='Esc cancels inspection.',
                         items=[MenuItem('Reading saved document details…',enabled=False)])
         self.push_overlay(loading)
-        def load(cancelled: Callable[[],bool]) -> tuple[dict[str,Any] | None,str,tuple[int,int,int,int,int] | None]:
-            return store.inspect_recovery_revision(name,maximum,cancelled=cancelled)
-        def display(result: tuple[dict[str,Any] | None,str,tuple[int,int,int,int,int] | None]) -> None:
+        def load(cancelled: Callable[[],bool]) -> tuple[dict[str,Any] | None,str,tuple[int,int,int,int,int] | None,bool]:
+            record,error,revision=store.inspect_recovery_revision(name,maximum,cancelled=cancelled)
+            if cancelled(): raise CancelledWork()
+            mutable=record is not None and name!=store.recovery_name and store.can_modify_recovery(name,record)
+            return record,error,revision,mutable
+        def display(result: tuple[dict[str,Any] | None,str,tuple[int,int,int,int,int] | None,bool]) -> None:
             self.close_overlay(False)
-            record,error,revision=result
-            if record is not None: self._present_recovery(name,record,inventory=True)
+            record,error,revision,mutable=result
+            if record is not None: self._present_recovery(name,record,inventory=True,mutable=mutable)
             else:
                 actions=[('Back',self.show_recovery_inventory)]
                 if store.owns_lock and name!=store.recovery_name and revision is not None:
-                    actions.insert(0,('Discard unreadable snapshot',lambda:self._recovery_io(
+                    actions.insert(0,('Discard unreadable snapshot',lambda:self._recovery_inventory_write(
                         lambda:store.discard_recovery(name,allow_invalid=True,
-                            expected_unreadable=revision),lambda value:self.show_recovery_inventory())))
+                            expected_unreadable=revision),
+                        lambda value:'Unreadable recovery snapshot discarded; source files were not changed.')))
                 self.confirm('Unreadable recovery snapshot',display_text(name)+'\n'+error+
                              '\nDiscard permanently removes this recovery archive; source files are unchanged.',actions,default=len(actions)-1)
         self._recovery_read(load,display,loading)
@@ -6114,8 +6341,8 @@ class Workspace:
     def cleanup_recovery(self) -> None:
         if not self.store: return
         store=self.store
-        self._recovery_io(store.collect_recovery_garbage,lambda count:(
-            self.status(f'Reclaimed {count/1024:.0f} KiB of unreferenced recovery content.'),self.show_recovery_inventory()))
+        self._recovery_inventory_write(store.collect_recovery_garbage,
+            lambda count:f'Reclaimed {count/1024:.0f} KiB of unreferenced recovery content.')
 
     def _document_from_recovery(self, record: Mapping[str,Any], files: SafeFiles | None = None) -> DocumentModel:
         files=files or self.files
@@ -7537,7 +7764,20 @@ class Workspace:
             def have_replacement(value: str) -> None:
                 require_source()
                 self.search_replacement=value
-                count=doc.text.count(needle)
+                plan=None; failure=''
+                try:
+                    plan=doc._plan_replace_all(needle,value)
+                    count,start,end,inserted=plan
+                    size=(end-start+len(inserted))*4+128 if end>start or inserted else 0
+                    if size>MAX_UNDO_BYTES:
+                        detail='Replace all cannot be undone and clears existing undo history.'
+                        label='Replace all (no Undo)'
+                    else:
+                        detail='Replacement can be undone.' if size else 'Replace all makes no text change.'
+                        label='Replace all'
+                except MDBMError as exc:
+                    count=doc.text.count(needle); failure=str(exc)
+                    detail='Replace all is unavailable: '+failure; label='Replace all (unavailable)'
                 def one() -> None:
                     require_source()
                     if not doc.selection or doc.selected_text()!=needle:
@@ -7545,10 +7785,11 @@ class Workspace:
                     doc.insert(value); self.requested_parse=None; self.ensure_caret_visible()
                 def all_() -> None:
                     require_source()
-                    replaced=doc.replace_all(needle,value)
-                    self.requested_parse=None; self.ensure_caret_visible(); self.status(f'Replaced {replaced} occurrences.')
-                self.confirm('Replace',f'{count} literal occurrence(s). Replacement can be undone.',
-                             [('Replace next',one),('Replace all',all_),('Cancel',None)],default=2)
+                    if plan is None: raise MDBMError(failure)
+                    if count: doc.replace_range(plan[1],plan[2],plan[3],cursor=0)
+                    self.requested_parse=None; self.ensure_caret_visible(); self.status(f'Replaced {count} occurrences.')
+                self.confirm('Replace',f'{count} literal occurrence(s). '+detail,
+                             [('Replace next',one),(label,all_),('Cancel',None)],default=2)
             self.request_text('Replace with',self.search_replacement,have_replacement)
         self.request_text('Find text to replace',self.search_term,have_needle)
 
@@ -8598,6 +8839,7 @@ class Workspace:
             self.paint_overlay(canvas,overlay,index)
         if self.overlays and self.overlays[-1].editor is None:
             self.show_cursor=False
+        self._decorative_motion.apply(canvas,ctx,(self.painter,self.geometry))
         self.last_damage=canvas.changed(self.last_canvas); self.last_canvas=canvas
         self.frame_ms.append((time.perf_counter()-started)*1000)
         return canvas

@@ -61,7 +61,7 @@ replacements to the queue tail to preserve ordering around transactions.
 The final shutdown clear follows accepted work; ownership is released only
 after the worker drains. All mutable UI state remains controller-owned.
 
-A host animation tick is bounded by configuration and capability/accessibility policy. Spatial/shape tracks may sample at the bounded theme cadence, while style/palette/visibility tracks use the stricter anti-flash transition cap. Script subprocesses use asyncio streams with output truncation and explicit cancellation. Recovery writes are atomic and scheduled after idle edits; save and dirty guards run in the controller so state cannot report saved before disk publication succeeds.
+A host animation tick is bounded by configuration and capability/accessibility policy. Spatial/shape tracks may sample at the bounded theme cadence, while style/palette/visibility tracks use a stricter transition cap. A final visible-decoration guard compares all properties and cues against a fixed half-second anchor and holds changes exceeding one eighth of the viewport. It retains at most one canvas-sized tuple of immutable cell references; host content and hit geometry are never rolled back. Off/reduced motion releases that anchor. This logical-cell rule is separate from physical display accessibility qualification. Script subprocesses use asyncio streams with output truncation and explicit cancellation. Recovery writes are atomic and scheduled after idle edits; save and dirty guards run in the controller so state cannot report saved before disk publication succeeds.
 
 ## Persistence
 

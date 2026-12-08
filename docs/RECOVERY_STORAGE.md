@@ -74,11 +74,37 @@ Restoration checks each document's decoded UTF-8 size and digest. Subsequent
 publication uses v3; there is no destructive bulk migration at startup.
 Captured non-text metadata, including framing punctuation and JSON whitespace,
 is limited to 16 MiB across the whole envelope, with at most 64 fields per
-envelope/document object. Inline legacy source-text values retain their separate
+envelope/document object. JSON line endings retain their original bytes, so
+CRLF framing counts as two bytes rather than being normalized before accounting.
+Inline legacy source-text values retain their separate
 per-document budget: indentation and extra separators cannot borrow that larger
 text allowance. A whitespace-heavy malformed archive is rejected while streaming
 rather than being scanned up to the much larger source-envelope limit. Oversized metadata remains
 listed as an unreadable archive and is retained until explicitly discarded.
+
+## Metadata reuse
+
+Each open state store keeps up to 128 immutable metadata entries with at most
+4 MiB of encoded JSON payload. Legacy source text is excluded. Oversized
+metadata is read normally without entering this disposable cache, and closing
+the store clears its entries. Returned mappings are detached copies, so a
+caller's mutation cannot change a later restore, inventory or cleanup result.
+
+Entries are selected by the regular-file descriptor revision and the exact
+reader budgets. Every potential hit also streams the entire archive through
+SHA-256 before reusing its parse. This preserves byte identity after same-size
+edits, restored modification times or platform-specific ctime behavior.
+Replacing a file or changing a size/metadata/document-count budget requires a
+fresh parse. A cold parse records its digest while streaming; malformed padding
+still fails early at the metadata limit rather than requiring a preliminary
+whole-file hash.
+
+This avoids repeatedly parsing escaped legacy source during inventory and
+the pre/post-publication blob reachability checks. It does not skip archive
+reads, ownership checks or source integrity verification. Lease metadata is
+read afresh, full restoration still validates content sizes/digests, and an
+unreadable archive continues to defer blob collection. No archive is converted,
+expired or removed to populate the cache.
 
 ## Inventory and retention
 
@@ -162,6 +188,12 @@ instance's transaction. An individual filesystem syscall already in progress
 must still finish. No cancellation changes an archive or publishes a partly
 read document. Confirmed Discard, archive publication and source-file saves
 remain ordered write transactions that finish once accepted.
+
+After a confirmed Discard or cleanup, the inventory reopens automatically only
+while the original documents, workspace, navigation and modal context remain
+current. A newer Save As field, palette query or edit keeps its context when
+the earlier mutation finishes. Cancelling a read can stop its disk work;
+moving on after a confirmed mutation only suppresses its old UI continuation.
 
 Owner-liveness labels are resolved with archive metadata in the queued disk
 worker, never by synchronous lease reads in the overlay renderer. A failed

@@ -1,4 +1,6 @@
-# High-contrast content repair
+# Accessibility continuation
+
+## High-contrast content repair
 
 High contrast previously replaced the paper color with black but retained dark
 accent colors from light themes. A resolved-color audit found 21 content-role
@@ -31,3 +33,44 @@ This is a bounded content-color repair and regression record. It does not
 establish full WCAG conformance, physical terminal palette/font behavior,
 screen-reader accessibility or whole-scene animation/flash acceptance. The
 native accessibility gates in the acceptance plan remain applicable.
+
+## Aggregate decorative cadence
+
+A valid density track could alternate a white full-block pattern over the outer
+decoration at 30 FPS while bypassing the per-property style/visibility gate.
+The final compositor now compares visible decorative cells against an anchor
+fixed for each half-second interval. Changes exceeding one eighth of the
+viewport retain the anchor's decoration until the next interval. Comparing with
+the anchor also catches cumulative wipes whose individual frame changes are
+small. Sparse animation remains at its normal cadence.
+
+The guard runs after host composition. It does not change document content,
+cursor, selection, menus, dialogs, newly revealed host regions or hit geometry.
+It retains one bounded canvas-sized tuple of immutable cell references and
+releases it when motion is off or reduced. Resizing or explicitly changing the
+scene/appearance establishes a fresh anchor; focus, dirty-state and cue events
+do not reset the interval. Theme glyphs are validated as single-cell graphemes,
+so holding a decorative cell cannot split a protected text grapheme.
+
+The reproducible measurement script is
+[`tests/measure_decorative_motion.py`](../tests/measure_decorative_motion.py).
+The [baseline](verification/decorative-motion-baseline-2026-12-08.json) and
+[candidate](verification/decorative-motion-candidate-2026-12-08.json) contain exact
+runtime SHA-256 identities, every measured frame time and visible-cell change
+count. They cover all 28 shipped themes plus the dense probe, at 80×24 and
+120×40, with a save cue halfway through two seconds of simulated 30 FPS time.
+The dense probe produced 40 large decorative transitions in the baseline and
+four in the candidate at both sizes. No candidate case exceeded four large
+transitions over that interval. Only the probe, Diagnostic Aurora and Maintenance
+Ecosystem changed their recorded decorative sequences; other shipped themes'
+sequences were preserved for this sample. All 96 existing static golden cases
+remain unchanged.
+
+Focused regressions cover dense changes, gradual wipes, sparse motion, protected
+host text including wide graphemes, appearance/geometry changes, cue/focus changes,
+anchor release and actual workspace editing under a dense animated theme.
+The measurement records compositor time only, on a shared execution host, and
+does not establish native terminal performance. The one-eighth cell-area rule
+is a conservative implementation choice, not the W3C physical visual-angle or
+luminance threshold. Native display/font/palette and whole-scene accessibility
+qualification remain required.

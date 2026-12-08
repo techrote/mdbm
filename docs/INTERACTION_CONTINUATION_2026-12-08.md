@@ -95,6 +95,41 @@ The JSON retains every sample, 100,000-column cases and pointer/edit timings.
 Reproduce with `python tests/measure_unicode_lines.py --compare <earlier-mdbm.py>`;
 see `docs/verification/unicode-lines-alternating-2026-12-08.json`.
 
+## Pointed word selection
+
+Double-click and word-granularity dragging previously enumerated every word,
+punctuation run and whitespace run before the pointed source position. The
+editor now reverse-matches the pointed run's beginning and extends it forward,
+bounded by the same source line. It retains the existing regex run semantics
+and end-of-line behavior without copying the full source line.
+
+The 500,000-character repeated-word probe measured five-sample selection
+medians of 58.463 ms before and 0.010 ms after this change. These are method
+timings, separate from pointer delivery and painting. The source hashes and
+10,000/100,000-character cases are retained in
+`docs/verification/word-selection-{baseline,candidate}-2026-12-08.json`;
+`tests/measure_long_lines.py` now includes the selection probe. Differential
+tests compare every source position in 400 seeded mixed-Unicode strings,
+and deterministic guards prohibit earlier-word enumeration and full-line
+copying. The focused selection/interaction/long-line suite passed 68 tests.
+
+A subsequent correctness probe found that regex word classes can divide an
+extended grapheme. In `A 👩‍💻 Z`, repeated forward-word commands at the emoji's
+start returned to that same source position; a Prepend character followed by
+`A` had the same trap. The raw match ended inside the grapheme, and ordinary
+caret placement rounded it back to the beginning. Forward-word movement now
+rounds such an endpoint to the complete cluster's end, so it makes progress.
+Pointed word selections retain the same matched run and round their start
+down/end up to whole graphemes, preventing a visible one-cell selection from
+deleting only part of a ZWJ sequence. Literal Find still selects its exact
+source substring. Existing geometry checkpoints bound warm Unicode snapping;
+a cold, distant boundary query can still scan its unindexed prefix.
+
+The combined selection, long-line, Unicode-geometry, Vim and core suite passed
+409 tests. Coverage checks repeated forward progress, selection extension,
+Prepend/ZWJ/flag clusters, whole-cluster delete/undo, and an independent outward
+rounding oracle for all positions in 400 seeded mixed-Unicode strings.
+
 ## Heading navigation
 
 Heading identifiers now reserve generated suffixes as well as literal names.
