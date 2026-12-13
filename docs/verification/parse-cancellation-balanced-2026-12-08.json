@@ -1,0 +1,52 @@
+{
+  "schema": "mdbm-responsiveness/1.0",
+  "version": "1.0.0a5",
+  "source_sha256": "a8d3089e388e191df32893602dcb639a21e2d1bcd034063559ba43e416b5ac79",
+  "python": "3.12.16",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "measurement": "input handler to composed cells; excludes physical terminal presentation",
+  "source_lines": 100001,
+  "source_utf8_bytes": 2263890,
+  "initial": {
+    "total_seconds": 12.426,
+    "input_to_composed_frame": {
+      "samples": 454,
+      "p50_ms": 7.457,
+      "p95_ms": 31.869,
+      "max_ms": 326.102
+    },
+    "composition_only": {
+      "samples": 454,
+      "p50_ms": 7.345,
+      "p95_ms": 29.267,
+      "max_ms": 325.996
+    },
+    "request_ms": 0.055,
+    "parse_seconds": 4.94,
+    "layout_seconds": 7.46
+  },
+  "width_only_reflow": {
+    "total_seconds": 8.018,
+    "input_to_composed_frame": {
+      "samples": 338,
+      "p50_ms": 8.104,
+      "p95_ms": 20.618,
+      "max_ms": 364.895
+    },
+    "composition_only": {
+      "samples": 338,
+      "p50_ms": 8.0,
+      "p95_ms": 19.242,
+      "max_ms": 364.724
+    },
+    "request_ms": 0.042,
+    "layout_seconds": 7.951
+  },
+  "parser_calls_across_initial_and_reflow": 1,
+  "open_buffer_search": {
+    "documents": 8,
+    "aggregate_source_utf8_bytes": 18111120,
+    "request_ms": 0.102,
+    "total_seconds": 0.009
+  }
+}

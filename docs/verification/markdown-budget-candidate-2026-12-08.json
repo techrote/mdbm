@@ -1,0 +1,193 @@
+{
+  "schema": "mdbm-markdown-expansion-budget/1.0",
+  "source_sha256": "03eee0e5a05b2decda127a608d0f4721a7151963ce12534eb3ce83e43f0914ac",
+  "python": "3.12.16",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "dependencies": {
+    "markdown-it-py": "4.3.0",
+    "mdit-py-plugins": "0.6.1",
+    "regex": "2026.12.6",
+    "Pygments": "2.21.0"
+  },
+  "scope": "Fresh process per sample. Headless parse only; RSS includes interpreter, dependencies and source. No physical terminal or hard heap quota claim.",
+  "cases": [
+    {
+      "case": "inline-emphasis",
+      "observations": [
+        {
+          "case": "inline-emphasis",
+          "source_characters": 600000,
+          "source_lines": 1,
+          "parse_ms": 1995.736,
+          "process_peak_rss_bytes": 229445632,
+          "preview_blocks": 1,
+          "diagnostics": [
+            "Preview token budget reached; source remains editable."
+          ],
+          "token_limit": 500000,
+          "source_line_limit": 500000
+        },
+        {
+          "case": "inline-emphasis",
+          "source_characters": 600000,
+          "source_lines": 1,
+          "parse_ms": 2163.146,
+          "process_peak_rss_bytes": 212889600,
+          "preview_blocks": 1,
+          "diagnostics": [
+            "Preview token budget reached; source remains editable."
+          ],
+          "token_limit": 500000,
+          "source_line_limit": 500000
+        },
+        {
+          "case": "inline-emphasis",
+          "source_characters": 600000,
+          "source_lines": 1,
+          "parse_ms": 1957.662,
+          "process_peak_rss_bytes": 211779584,
+          "preview_blocks": 1,
+          "diagnostics": [
+            "Preview token budget reached; source remains editable."
+          ],
+          "token_limit": 500000,
+          "source_line_limit": 500000
+        }
+      ],
+      "median_parse_ms": 1995.736,
+      "peak_rss_bytes": 229445632
+    },
+    {
+      "case": "delimiter-run",
+      "observations": [
+        {
+          "case": "delimiter-run",
+          "source_characters": 700005,
+          "source_lines": 1,
+          "parse_ms": 1670.029,
+          "process_peak_rss_bytes": 248004608,
+          "preview_blocks": 1,
+          "diagnostics": [
+            "Preview token budget reached; source remains editable."
+          ],
+          "token_limit": 500000,
+          "source_line_limit": 500000
+        },
+        {
+          "case": "delimiter-run",
+          "source_characters": 700005,
+          "source_lines": 1,
+          "parse_ms": 1653.351,
+          "process_peak_rss_bytes": 248098816,
+          "preview_blocks": 1,
+          "diagnostics": [
+            "Preview token budget reached; source remains editable."
+          ],
+          "token_limit": 500000,
+          "source_line_limit": 500000
+        },
+        {
+          "case": "delimiter-run",
+          "source_characters": 700005,
+          "source_lines": 1,
+          "parse_ms": 1722.628,
+          "process_peak_rss_bytes": 248008704,
+          "preview_blocks": 1,
+          "diagnostics": [
+            "Preview token budget reached; source remains editable."
+          ],
+          "token_limit": 500000,
+          "source_line_limit": 500000
+        }
+      ],
+      "median_parse_ms": 1670.029,
+      "peak_rss_bytes": 248098816
+    },
+    {
+      "case": "blank-lines",
+      "observations": [
+        {
+          "case": "blank-lines",
+          "source_characters": 1000000,
+          "source_lines": 1000001,
+          "parse_ms": 2.745,
+          "process_peak_rss_bytes": 34705408,
+          "preview_blocks": 1,
+          "diagnostics": [
+            "Preview source line budget reached; source remains editable."
+          ],
+          "token_limit": 500000,
+          "source_line_limit": 500000
+        },
+        {
+          "case": "blank-lines",
+          "source_characters": 1000000,
+          "source_lines": 1000001,
+          "parse_ms": 2.699,
+          "process_peak_rss_bytes": 34660352,
+          "preview_blocks": 1,
+          "diagnostics": [
+            "Preview source line budget reached; source remains editable."
+          ],
+          "token_limit": 500000,
+          "source_line_limit": 500000
+        },
+        {
+          "case": "blank-lines",
+          "source_characters": 1000000,
+          "source_lines": 1000001,
+          "parse_ms": 2.719,
+          "process_peak_rss_bytes": 34701312,
+          "preview_blocks": 1,
+          "diagnostics": [
+            "Preview source line budget reached; source remains editable."
+          ],
+          "token_limit": 500000,
+          "source_line_limit": 500000
+        }
+      ],
+      "median_parse_ms": 2.719,
+      "peak_rss_bytes": 34705408
+    },
+    {
+      "case": "ordinary-checklist",
+      "observations": [
+        {
+          "case": "ordinary-checklist",
+          "source_characters": 110000,
+          "source_lines": 10001,
+          "parse_ms": 508.566,
+          "process_peak_rss_bytes": 65077248,
+          "preview_blocks": 10000,
+          "diagnostics": [],
+          "token_limit": 500000,
+          "source_line_limit": 500000
+        },
+        {
+          "case": "ordinary-checklist",
+          "source_characters": 110000,
+          "source_lines": 10001,
+          "parse_ms": 537.185,
+          "process_peak_rss_bytes": 65318912,
+          "preview_blocks": 10000,
+          "diagnostics": [],
+          "token_limit": 500000,
+          "source_line_limit": 500000
+        },
+        {
+          "case": "ordinary-checklist",
+          "source_characters": 110000,
+          "source_lines": 10001,
+          "parse_ms": 541.318,
+          "process_peak_rss_bytes": 65110016,
+          "preview_blocks": 10000,
+          "diagnostics": [],
+          "token_limit": 500000,
+          "source_line_limit": 500000
+        }
+      ],
+      "median_parse_ms": 537.185,
+      "peak_rss_bytes": 65318912
+    }
+  ]
+}

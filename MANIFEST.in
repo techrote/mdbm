@@ -1,0 +1,11 @@
+include 0Start.cmd 1Setup.cmd start.sh mdbm.conf requirements.txt
+recursive-include tools *.py
+recursive-include tests *.py *.json *.theme
+recursive-include docs *.md *.json *.png *.gif *.html *.svg
+recursive-include examples *.md *.nfo
+recursive-include themes *.theme
+prune .venv
+prune .mdbm
+prune build
+prune dist
+global-exclude __pycache__ *.py[cod]

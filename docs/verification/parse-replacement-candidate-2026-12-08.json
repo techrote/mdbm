@@ -1,0 +1,20 @@
+{
+  "schema": "mdbm-parse-cancellation/1.0",
+  "source_sha256": "7669826a93da617a911fef074edc475be21c89b05d1b27c8b7118fb0e2d98ebc",
+  "python": "3.12.16",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "measurement": "Supersede at first block-rule entry; time through current preview delivery. Old parser indexing and native terminal presentation are excluded.",
+  "obsolete_source_characters": 568890,
+  "obsolete_source_lines": 40001,
+  "replacement_ms": [
+    1.707,
+    1.294,
+    1.097
+  ],
+  "median_ms": 1.294,
+  "obsolete_block_phase_completed": [
+    false,
+    false,
+    false
+  ]
+}

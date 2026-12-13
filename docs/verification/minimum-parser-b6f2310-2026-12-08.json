@@ -1,0 +1,28 @@
+{
+  "schema": "mdbm-minimum-dependencies/1.0",
+  "source_git_revision": "b6f23102d720ff5081dcbee7b44e7e244c974c28",
+  "runtime_source_sha256": "326db410d0b0344d112bba9a78c6cedde4ef1f0e06699d0833607c3a5833c7a4",
+  "python": "3.12.16",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "command": "python -m pytest -q tests/test_markdown.py tests/test_markdown_links.py tests/test_markdown_tasklists.py tests/test_markdown_token_budget.py tests/test_preview_worker.py --junitxml=minimum-parser-b6f2310.xml",
+  "isolated_environment": true,
+  "shared_environment_modified": false,
+  "tests": 121,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "seconds": 10.137,
+  "versions": {
+    "prompt-toolkit": "3.0.53",
+    "markdown-it-py": "4.2.0",
+    "mdit-py-plugins": "0.6.1",
+    "Pygments": "2.18.0",
+    "wcwidth": "0.2.13",
+    "Send2Trash": "2.1.0",
+    "regex": "2024.11.6",
+    "pytest": "8.0.0",
+    "pexpect": "4.9.0",
+    "pyte": "0.8.2"
+  },
+  "scope": "Focused release-parser, links, tasklists, token/source-line budgets and preview worker. Includes source-line preflight d76c965 and parent integration 65aab05; supplements the earlier ac8043c full minimum-dependency suite."
+}
