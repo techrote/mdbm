@@ -1,0 +1,30 @@
+ MDBM  File  Edit  Tile  Navigate  Theme  Scripts  Help                                        [+T] 
+[notebook.md x] notes.md x                                                                          
++ Contents --[T][M][x]+ | + View ---------------------------------------------------------[S][M][x]+
+|                     | | |                                                                        |
+| - Workshop notebook | | | Workshop notebook                                                      |
+|   - Bench notes     | | |                                                                        |
+|   - Reading notes   | | | Measurements and assembly notes for the guide bracket.                 |
+|     - Links         | | |                                                                        |
+|   - Revisi+ Appearance ? live preview --------------------------------------------[x]+           |
+|           |Enter/click changes a setting ? Apply keeps changes ? Esc restores        |           |
+|           |                                                                          |           |
+|           |> High contrast: On                                                       |           |
+|           |  Reduced motion: On                                                      |           |
+|           |  Motion intensity: reduced ? effective reduced                           |           |
+|           |  ASCII display: On                                                       |-----------+
+|           |  Colour depth: 256 ? effective 256                                       |            
+|           |  Outer spacing: Compact ? 0 cells                                        |------------
+|           |  Behind-content art: On                                                  |            
+|           |  Apply appearance                                                        |--[S][M][x]+
+|           |  Cancel preview                                                          |           |
+|           |                                                                          |           |
+|           +--------------------------------------------------------------------------+           |
+|                     | | |   3 Measurements and assembly notes for the guide bracket.             |
+|                     | | |   4                                                                    |
+|                     | | |   5 ## Bench notes                                                     |
+|                     | | |   6                                                                    |
+|                     | | |   7 - [x] Record the measurements.                                     |
+|                     | | |                                                                        |
++---------------------+ | +------------------------------------------------------------------------+
+ Colour depth: 256                                                           = notebook.md 1:1 EDIT 

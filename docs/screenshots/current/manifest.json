@@ -1,0 +1,601 @@
+{
+  "scope": "Capture the actual MDBM controller/compositor. Remote scenes use an offline API fixture.",
+  "runtime_sha256": "a125c51e613c8c3cf5f59d6f321b270e5a1a419e21e68e57c022d5a7e546e003",
+  "script_sha256": "0ee0088009620c9e92ea07a8ef0d29bd7b1488a89ab76229542e1d49b54ee665",
+  "scenes": [
+    {
+      "file": "layout-default.png",
+      "caption": "Default workspace",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "a3202d8876c92dbfdcef97b2db5b0a5c3fb99443446f13c2685c6aedbd652ef5"
+    },
+    {
+      "file": "layout-writing.png",
+      "caption": "Writing workspace",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "b79e0909e6cc50081cc234292439659dbf5c2893a5bbc71bd9e851e43ef2efcb"
+    },
+    {
+      "file": "layout-reading.png",
+      "caption": "Reading workspace",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "3bda07c3e2d2dab6e1b356886e32196c6edc3f3c1b8337b9093b0acf6083fa58"
+    },
+    {
+      "file": "layout-review.png",
+      "caption": "Review workspace",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "7c839063da6a419228f6ec1c3d5954399af9c4990261c1c90433ee9d632bfa87"
+    },
+    {
+      "file": "hero.png",
+      "caption": "Reading and editing together",
+      "geometry": [
+        112,
+        42
+      ],
+      "theme": "polar-blueprint",
+      "depth": "truecolour",
+      "sha256": "eaa493b81ee267e5761c8a24336e195fea0df4d49d4b6981060ebbd890066a7f"
+    },
+    {
+      "file": "workspace-presets.png",
+      "caption": "Built-in and saved workspace presets",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "9ad4a9686abe98810e6fbb5fd83c147e88eedabe9384f74081970dc3de827b87"
+    },
+    {
+      "file": "maximize-view.png",
+      "caption": "Maximized preview",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "794d50f48d5db92d434fae60aa247e4b264149d8ac889766a79d194ab04dfaae"
+    },
+    {
+      "file": "source-selection.png",
+      "caption": "Source selection in the Review workspace",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "a934496249524049b60c742905cdfba5964094e1bce156950a69fe9bc21f49e8"
+    },
+    {
+      "file": "document-switcher.png",
+      "caption": "Switch among open tabs",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "2e749dea0e8b291925d61f453c40cc43b020497db351b621f19ce6d4b5110bd9"
+    },
+    {
+      "file": "search-open-documents.png",
+      "caption": "Search across open documents",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "9354bf58ad6a11673c2b5d62a2d48f5ed6805b6bd30e69fea363fcb487248248"
+    },
+    {
+      "file": "save-all.png",
+      "caption": "Both changed documents saved",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "e90b62f92b58d752ddb9ac4bc95407196d405f6f234b7ad38e6d729b586d1fbb"
+    },
+    {
+      "file": "replace.png",
+      "caption": "Find and replace",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "bfb7862146ce7eb81728ec4f99d44fa0edc96d353c578d842c41dfe850a4c85f"
+    },
+    {
+      "file": "replace-confirm.png",
+      "caption": "Review the replacement and Undo availability",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "3e728ef5d54baa7b689d3141b6dbced17a1703011d57545e23f4f98858fd0f77"
+    },
+    {
+      "file": "command-palette.png",
+      "caption": "Filter commands by name",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "fcdd5ccc88ef63364165f90a662680a7b11488c90e3e18a20f480ff4f009ae0d"
+    },
+    {
+      "file": "theme-picker.png",
+      "caption": "Preview and select a theme",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "b6980f8178e0af7d7c33497929e4cb955eb28b5ddea77cf244e8b5cd3d85ad8c"
+    },
+    {
+      "file": "appearance-controls.png",
+      "caption": "Live appearance and accessibility settings",
+      "geometry": [
+        100,
+        30
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "41100cc835ab429bfd8cc7f927840c55dcaa5b6b385c1ec2d1baab17e9a3cb5a"
+    },
+    {
+      "file": "appearance-preview.png",
+      "caption": "Changed preferences before Apply",
+      "geometry": [
+        100,
+        30
+      ],
+      "theme": "quiet-study",
+      "depth": "256",
+      "sha256": "549ad3ee0c7e92ff28f860508dcb92b3ac07d5371f93f0f05b92e469bcb28509"
+    },
+    {
+      "file": "high-contrast.png",
+      "caption": "High contrast applied",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "00e1b3b3fba1294885695739a35eb30f3e7ea089a0471c6cc8d775f95fe91663"
+    },
+    {
+      "file": "ascii.png",
+      "caption": "ASCII display",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "a4fa86e067288d92605501bd29683310d4771037c4d8ca28513f0681cb12c27c"
+    },
+    {
+      "file": "colour-256.png",
+      "caption": "Colour depth 256",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "256",
+      "sha256": "4fa9ba129826970a34b01c634f656da7d6c3d17ef700447afa2a1cb01dc27443"
+    },
+    {
+      "file": "colour-16.png",
+      "caption": "Colour depth 16",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "16",
+      "sha256": "b91449d7c713ac1fce4424d0696dc25015c380b11965d948ef4c7c05b7938e23"
+    },
+    {
+      "file": "colour-mono.png",
+      "caption": "Colour depth mono",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "mono",
+      "sha256": "419c7c0a6cfcfc1a665c45cf80c122bb5fae9d1594fdbe49461669bed4b96c8d"
+    },
+    {
+      "file": "colour-truecolour.png",
+      "caption": "Truecolour display",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "04c570df0b26842d0631ef83738e94ee64426c3dc0e78f7253cf8adc407ff63e"
+    },
+    {
+      "file": "motion-reduced.png",
+      "caption": "Motion intensity reduced",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "neon-circuitry",
+      "depth": "truecolour",
+      "sha256": "9d3e6a7643b36c95d224e9b71ed43d1b4352d19b765eebf92c729f70be7a1c4e"
+    },
+    {
+      "file": "motion-normal.png",
+      "caption": "Motion intensity normal",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "neon-circuitry",
+      "depth": "truecolour",
+      "sha256": "8aa1ae9eec3d8602a6abbec03be1441737f89db64ba436423a90775cbc593018"
+    },
+    {
+      "file": "motion-high.png",
+      "caption": "Motion intensity high",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "neon-circuitry",
+      "depth": "truecolour",
+      "sha256": "d3f1e2f213b650b51f0c1efb2fe09d2612fe8559bd85de6484f53db941ec42c6"
+    },
+    {
+      "file": "motion-off.png",
+      "caption": "Motion intensity off",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "neon-circuitry",
+      "depth": "truecolour",
+      "sha256": "25b7a3ba0271ecf0451c9978ef04f2eedd5713825f933ddaed72ebfd6bcbc66c"
+    },
+    {
+      "file": "decorative-theme.png",
+      "caption": "Decorative theme with behind-content art",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "neon-circuitry",
+      "depth": "truecolour",
+      "sha256": "25b7a3ba0271ecf0451c9978ef04f2eedd5713825f933ddaed72ebfd6bcbc66c"
+    },
+    {
+      "file": "spacing-0.png",
+      "caption": "Outer spacing: 0 cells",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "138fc3b73530b0d1bd37ff94cb0988d86341f3390b6a2454559d77efa9f3d2f3"
+    },
+    {
+      "file": "spacing-2.png",
+      "caption": "Outer spacing: 2 cells",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "666f02d4299b7ae0527809c1eaa8e7e8f8609a154fa6232e6a0571493177b1ba"
+    },
+    {
+      "file": "spacing-4.png",
+      "caption": "Outer spacing: 4 cells",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "6a36e302b60a783073215501a470a440b044041db6f8332c47e5c4b66353e962"
+    },
+    {
+      "file": "contents-filter.png",
+      "caption": "Filter the document outline",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "c90a6a76ec8f10a1fb45db6be5854ec3a7a3962b77c25c644b2045b339433555"
+    },
+    {
+      "file": "heading-navigation.png",
+      "caption": "Navigate to a heading in the preview",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "2746ab3d8936b9efef298eacb8a565c32e0e0bdd99e8ec7830937d327e9571cd"
+    },
+    {
+      "file": "compact-reading.png",
+      "caption": "Compact reading layout",
+      "geometry": [
+        40,
+        12
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "0f24805c2b047d79c54ccf856f5fc6c9695a912c6b004d4678ec185489352212"
+    },
+    {
+      "file": "compact-save-guard.png",
+      "caption": "Unsaved changes at compact size",
+      "geometry": [
+        40,
+        12
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "a204cdbc4db84cea478a6b14784970b9cf9ce11647095cb319429a6bb6d62a7c"
+    },
+    {
+      "file": "github-url.png",
+      "caption": "Open a GitHub Markdown URL",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "b32c968667b20cfde6f754093005a1d52bb29b6ebf54dd52c9c13c4d61a37861"
+    },
+    {
+      "file": "github-repository.png",
+      "caption": "Public repository index and expanded tree (offline fixture)",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "f7548258cb8ecada9d5c1799e11dbd6c4486f29936a3ab7ce570968a16866f14"
+    },
+    {
+      "file": "github-readonly.png",
+      "caption": "Read-only GitHub Markdown (offline fixture)",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "2b92003bede955c578c9a83fe4bf602a49d30c7addcc8c4f494062bafc44d010"
+    },
+    {
+      "file": "github-file-menu.png",
+      "caption": "Remote document actions and disabled writes",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "1f96727dbe4a31638e642ee32de5ce6d8b3827ecb0cb73f9eecf317d6b93805a"
+    },
+    {
+      "file": "github-relative-link.png",
+      "caption": "Relative Markdown link opens another remote tab",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "2c6e1a8bac4efcd2c922ba4e875575aaccaac8ad3c32e8eadac409c2516c05c8"
+    },
+    {
+      "file": "github-refresh.png",
+      "caption": "Refresh remote document",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "2c6e1a8bac4efcd2c922ba4e875575aaccaac8ad3c32e8eadac409c2516c05c8"
+    },
+    {
+      "file": "github-offline.png",
+      "caption": "Refresh failure falls back to stale cached content",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "86bc6e24e8a968f8d44762a737582065cc47cc31f57cd5a36600d8af8d25cafa"
+    },
+    {
+      "file": "github-local-copy.png",
+      "caption": "Editable local copy with ordinary Save As",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "3be80370a7369a5a19aa5c20e5be3a0c8f9c5e4d8f565113fef2a9619dcf1f1e"
+    },
+    {
+      "file": "recovery-inventory.png",
+      "caption": "Retained snapshots and storage inventory",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "3a1f3040db605b2b8f06671850d4a411cb96f4fcdca47d4b60ce938ac5fda603"
+    },
+    {
+      "file": "recovery-inspect.png",
+      "caption": "Inspect a snapshot before restoring or discarding",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "a95b50000ad775b83cf2423199aa8c149dda4fffbb19c4e615d288d03cdf3fb4"
+    },
+    {
+      "file": "recovery-restored.png",
+      "caption": "Restored unsaved text, with source file unchanged",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "23bfc222800c29f26bd014e763bd0a7922b3beaed840d92ee6b19cacf69ba0f3"
+    },
+    {
+      "file": "recovery-discarded.png",
+      "caption": "Discard a retained archive without touching source files",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "2916c51fbb76256b1cd3bc32168d5ec1b5816d525305e8eeffa50e1b71065035"
+    },
+    {
+      "file": "script-arguments.png",
+      "caption": "Arguments for an explicitly allowlisted script",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "4c1c949702fe0ec6becb6834e7f004d9bfb2b6e536c03095952b5d66165e7e89"
+    },
+    {
+      "file": "script-confirm.png",
+      "caption": "Confirm trusted code before running",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "65515aa17a82d126849690fb1e84aab5f9fc660a2374949128af52754604f46d"
+    },
+    {
+      "file": "script-output.png",
+      "caption": "Actual captured output from a trusted local script",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "b46160f97bb9a116261079f249fbb9a96346a26ba1a15953c8436fa7c9dd2e88"
+    },
+    {
+      "file": "script-running.png",
+      "caption": "A running script exposes cancellation",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "75d3970eedbb59c4c5517042b759307a0d17a3d22300791bf8bf1c7f466f85bb"
+    },
+    {
+      "file": "script-cancelled.png",
+      "caption": "Cancelled invocation after process cleanup",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "6e888ffdda3e9246977236c320ef4e561fb48fa9f46e5cf4ccb88185c7502abd"
+    },
+    {
+      "file": "long-line.png",
+      "caption": "Caret at the far end of a long Unicode line",
+      "geometry": [
+        120,
+        30
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "f1a05143b7da70aba3a36b27f7ba4027774b46c3172b4873247754a119759a61"
+    },
+    {
+      "file": "preview-budget.png",
+      "caption": "Oversized preview keeps source editable",
+      "geometry": [
+        120,
+        36
+      ],
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "sha256": "a6f723e53fed0710e13efd0859803109df9fa420d4fa9b4a535cb76ae53417fe"
+    }
+  ]
+}

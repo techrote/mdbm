@@ -1,0 +1,12 @@
+ MDBM  File  Edit  Tile  Navigate  [+T] 
+┌ Unsaved changes ──────────────────[x]┐
+│Save changes to notebook.md before    │
+│quitting?                             │
+│                                      │
+│                                      │
+│  Save                                │
+│  Discard                             │
+│> Cancel                              │
+└──────────────────────────────────────┘
+└──────────────────────────────────────┘
+ Workspace applied: Review       * 36:1 
