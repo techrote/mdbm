@@ -4,7 +4,7 @@
 schema = "md-editor-theme/1.1"
 id = "intaglio-bronze"
 name = "Intaglio / Bronze Housing"
-description = "Continuous bronze environment with 32 paired foreground/background tones."
+description = "Fitted bronze frame with 32 paired tones."
 seed = 73191
 seed_mode = "fixed"
 fps = 6

@@ -2,7 +2,7 @@
 schema = "md-editor-theme/1.1"
 id = "cinder-relic"
 name = "Cinder Relic"
-description = "Scorched carved masonry: oxblood shadows, bronze bevels, broken ash blocks and burnt-orange NFO lettering."
+description = "Dark red stone, bronze borders and CINDER lettering."
 seed = 94989
 seed_mode = "fixed"
 fps = 6

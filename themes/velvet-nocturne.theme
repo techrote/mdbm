@@ -2,7 +2,7 @@
 schema = "md-editor-theme/1.1"
 id = "velvet-nocturne"
 name = "Velvet Nocturne"
-description = "A plum-black reading salon with pearl typography, antique-gold geometry, lilac links and slow drifting stars."
+description = "Dark plum background, gold borders and moving stars."
 seed = 7753
 seed_mode = "fixed"
 fps = 8

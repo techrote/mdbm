@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="MDBM terminal Markdown workspace, running in your browser.">
+<meta name="color-scheme" content="dark">
+<title>MDBM · browser workspace</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a href="../" class="home" title="Techrote workbench">WORKBENCH</a>
+  <strong>mdbm</strong><span class="tag">WEB ALPHA</span>
+  <span id="version"></span>
+  <nav aria-label="Workspace actions">
+    <button data-command="file.new">New</button>
+    <button id="import">Import</button>
+    <button data-command="file.save">Save</button>
+    <button id="export">Download</button>
+    <button data-command="file.open_github">GitHub</button>
+    <button data-command="command.palette">Commands</button>
+    <button data-command="theme.choose">Themes</button>
+    <button data-command="workspace.choose">Layout</button>
+    <button id="smaller" title="Decrease cell size">A−</button><button id="larger" title="Increase cell size">A+</button>
+    <a href="https://github.com/techrote/mdbm#readme" target="_blank" rel="noopener">Guide</a>
+  </nav>
+</header>
+<main id="stage">
+  <canvas id="screen" aria-label="MDBM workspace. Click a tile to focus it."></canvas>
+  <textarea id="terminal-input" aria-label="MDBM keyboard input" autocapitalize="off" autocomplete="off" spellcheck="false" wrap="off"></textarea>
+  <section id="loading"><h1>MDBM</h1><p id="loading-text" role="status">Starting browser workspace…</p><p>Python and the original MDBM renderer run locally in a browser worker. The first start downloads the WebAssembly runtime.</p><button id="retry" hidden>Retry</button></section>
+  <input type="file" id="files" accept=".md,.markdown,.mdown,.mkd,.txt,.nfo,text/plain" multiple hidden>
+</main>
+<footer><span id="status" role="status">Initialising</span><span id="storage" role="status">Browser storage not ready</span><span id="geometry"></span></footer>
+<details id="about"><summary>Browser notes</summary>
+<p>Import copies local files into an isolated virtual workspace. Save updates that copy; Download writes the current source to your device. Browser autosave retains tabs and files on this origin if storage is available. Export important documents. GitHub access is public and read-only. Native script execution, system trash, external filesystem roots and desktop recovery archives are not available here. Some browser-reserved keyboard shortcuts need the buttons or MDBM menus instead.</p>
+<p><a href="https://github.com/techrote/mdbm">Source</a> · <a href="https://github.com/techrote/mdbm/actions">Desktop builds</a></p></details>
+<script src="app.js" defer></script>
+</body>
+</html>

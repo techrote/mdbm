@@ -2,7 +2,7 @@
 schema = "md-editor-theme/1.1"
 id = "botanical-ledger"
 name = "Botanical Ledger"
-description = "Warm herbarium paper, forest-green headings, pressed-leaf margins and copper seed marks."
+description = "Cream background, green headings and leaf patterns."
 seed = 7301
 seed_mode = "fixed"
 fps = 8

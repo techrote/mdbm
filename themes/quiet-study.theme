@@ -2,7 +2,7 @@
 schema = "md-editor-theme/1.1"
 id = "quiet-study"
 name = "Quiet Study"
-description = "Soft charcoal, warm paper-white text and sage rules. Quiet, fitted margins for sustained writing and review."
+description = "Static charcoal background, off-white text and sage borders."
 seed = 106
 seed_mode = "fixed"
 fps = 8

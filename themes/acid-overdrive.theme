@@ -2,7 +2,7 @@
 schema = "md-editor-theme/1.1"
 id = "acid-overdrive"
 name = "Acid Overdrive"
-description = "Contaminated green machinery: extruded lime type, hazard hatching, corroded coolant ducts and amber instrument ticks."
+description = "Green metal, hazard stripes and ACID lettering."
 seed = 92995
 seed_mode = "fixed"
 fps = 6

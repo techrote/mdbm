@@ -4,7 +4,7 @@
 schema = "md-editor-theme/1.1"
 id = "reliquary-amethyst"
 name = "Reliquary / Amethyst Vault"
-description = "Continuous amethyst environment with 32 paired foreground/background tones."
+description = "Fitted amethyst frame with 32 paired tones."
 seed = 73191
 seed_mode = "fixed"
 fps = 6
