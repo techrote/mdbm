@@ -28,7 +28,7 @@ pythonpath = ["."]
 addopts = "-ra"
 
 [tool.setuptools.data-files]
-"share/mdbm" = ["mdbm.conf", "requirements.txt", "README.md"]
+"share/mdbm" = ["mdbm.conf", "mdbm-minimal.conf", "mdbm-tight.conf", "requirements.txt", "README.md"]
 "share/mdbm/themes" = ["themes/*.theme"]
 "share/mdbm/docs" = ["docs/*.md"]
 "share/mdbm/examples" = ["examples/*.md"]

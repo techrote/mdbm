@@ -20,6 +20,12 @@ Precedence is built-in safe defaults → config → CLI → current-session chan
 
 Paths in application and appearance settings resolve relative to the config directory. The default config is alongside `mdbm.py`. An explicit startup file defines a workspace root from its parent; a startup directory is the root. `--theme` and `--safe-theme` override restored theme selection. `--no-restore` skips both session and recovery.
 
+## Compact configuration files
+
+`mdbm-minimal.conf` sets the outer margin and maximum to zero. `mdbm-tight.conf` sets both to one cell per side. Both set `border_extra`, `divider_extra`, `spacer_extra` and `band_maximum` to zero. The maxima constrain theme geometry as well as user preferences; the layout retains the one-cell host tile borders and divider handles. At very small terminal sizes the geometry solver can trim the outer margin further. The regular `mdbm.conf` retains its original spacing and theme.
+
+Select a file with `--config mdbm-minimal.conf` or `--config mdbm-tight.conf`. Use `--no-restore` when comparing the configuration defaults without saved preferences. Any valid theme can be selected with `--theme ID` or the Theme menu. See the [compact screenshot gallery](screenshots/compact/README.md).
+
 Interactive appearance choices are validated dynamic session overrides, not
 rewrites of this file. The Appearance and accessibility panel previews motion,
 immersive art, colour depth, outer spacing, high contrast, reduced motion and

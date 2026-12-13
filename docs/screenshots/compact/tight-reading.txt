@@ -1,0 +1,44 @@
+ MDBM  File  Edit  Tile  Navigate  Theme  Scripts  Help                                                            [+T] 
+[bench-notes.md x] continuation-tour.md x                                                                               
++                                                                                                                      +
+|┌ Contents ───────[T][M][x]┐|┌ View ────────────────────────────────────────────────────────────────────────[S][M][x]┐|
++│- Guide bracket           │|│Guide bracket                                                                          │+
++│  - Measurements          │|│                                                                                       │+
++│  - Clearance             │|│Measure the slot before fitting the 24 mm bracket.                                     │+
+.│                          │|│                                                                                       │.
++│                          │|│Measurements                                                                           │+
+|│                          │|││ Part    │ Width   │                                                                  │|
++│                          │|│─────────────────────                                                                  │+
+.│                          │|││ Slot    │ 24.0 mm │                                                                  │.
++│                          │|││ Bracket │ 23.6 mm │                                                                  │+
+.│                          │|│• [x]  Check the drawing.                                                              │.
++│                          │|│• [ ]  Deburr the bracket.                                                             │+
+|│                          │|│Clearance                                                                              │|
++│                          │|│┌ python                                                                               │+
+.│                          │|│  slot = 24.0                                                                          │.
++│                          │|│  bracket = 23.6                                                                       │+
++│                          │|│  print(f"{slot - bracket:.1f} mm")                                                    │+
++│                          │|│└                                                                                      │+
+|│                          │|││ Test the fit before tightening.                                                      │|
++│                          │|│                                                                                       │+
+.│                          │|│See the workspace tour. Dimensions in mm.                                              │.
++│                          │|│                                                                                       │+
+.│                          │|│                                                                                       │.
++│                          │|│                                                                                       │+
+|│                          │|│                                                                                       │|
++│                          │|│                                                                                       │+
+.│                          │|│                                                                                       │.
++│                          │|│                                                                                       │+
+.│                          │|│                                                                                       │.
++│                          │|│                                                                                       │+
++│                          │|│                                                                                       │+
++│                          │|│                                                                                       │+
+.│                          │|│                                                                                       │.
++│                          │|│                                                                                       │+
+.│                          │|│                                                                                       │.
++│                          │|│                                                                                       │+
+|│                          │|│                                                                                       │|
++│                          │|│                                                                                       │+
+.└──────────────────────────┘|└───────────────────────────────────────────────────────────────────────────────────────┘.
++---+.+.-.+.+.+.++---++.+-+.+.+.+.+---+.+.-.+.+.+.++---++.+-+.+.+.+.+---+.+.-.+.+.+.++---++.+-+.+.+.+.+---+.+.-.+.+.+.++
+ Workspace applied: Reading                                                                   = bench-notes.md 1:1 EDIT 

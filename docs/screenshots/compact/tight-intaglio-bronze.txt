@@ -1,0 +1,44 @@
+ MDBM  File  Edit  Tile  Navigate  Theme  Scripts  Help                                                            [+T] 
+[bench-notes.md x] continuation-tour.md x                                                                               
+╲                                                                                                                      x
+╲┌ Contents ───────[T][M][x]┐|┌ View ────────────────────────────────────────────────────────────────────────[S][M][x]┐╲
+╲│- Guide bracket           │|│Guide bracket                                                                          │╲
+╲│  - Measurements          │|│                                                                                       │x
+¤│  - Clearance             │|│Measure the slot before fitting the 24 mm bracket.                                     │¤
+╲│                          │|│                                                                                       │G
+x│                          │|│Measurements                                                                           │╲
+l│                          │|││ Part    │ Width   │                                                                  │¤
+╲│                          │|│─────────────────────                                                                  │╲
+G│                          │|││ Slot    │ 24.0 mm │                                                                  │¤
+¤│                          │|││ Bracket │ 23.6 mm │                                                                  │╲
+╲│                          │|│• [x]  Check the drawing.                                                              │¤
+x│                          │|│• [ ]  Deburr the bracket.                                                             │G
+╲│                          │|│Clearance                                                                              │╲
+x│                          │|│┌ python                                                                               │G
+l│                          │|│  slot = 24.0                                                                          │╲
+x│                          │|│  bracket = 23.6                                                                       │x
+x│                          │|│  print(f"{slot - bracket:.1f} mm")                                                    │¤
+G│                          │|│└                                                                                      │G
+¤│                          │|││ Test the fit before tightening.                                                      │x
+╲│                          │|│                                                                                       │╲
+x│                          │|└───────────────────────────────────────────────────────────────────────────────────────┘¤
+╲│                          │|-----------------------------------------------------------------------------------------æ
+╲│                          │|┌ Edit ────────────────────────────────────────────────────────────────────────[S][M][x]┐G
+╲│                          │|│  1 # Guide bracket                                                                    │G
+╲│                          │|│  2                                                                                    │l
+╲│                          │|│  3 Measure the slot before fitting the **24 mm** bracket.                             │æ
+x│                          │|│  4                                                                                    │G
+╲│                          │|│  5 ## Measurements                                                                    │╲
+¤│                          │|│  6                                                                                    │╲
+l│                          │|│  7 | Part | Width |                                                                   │╲
+╲│                          │|│  8 | --- | ---: |                                                                     │l
+¤│                          │|│  9 | Slot | 24.0 mm |                                                                 │x
+x│                          │|│ 10 | Bracket | 23.6 mm |                                                              │¤
+╲│                          │|│ 11                                                                                    │æ
+¤│                          │|│ 12 - [x] Check the drawing.                                                           │╲
+╲│                          │|│ 13 - [ ] Deburr the bracket.                                                          │╲
+¤│                          │|│ 14                                                                                    │æ
+╲│                          │|│ 15 ## Clearance                                                                       │x
+i└──────────────────────────┘|└───────────────────────────────────────────────────────────────────────────────────────┘l
+læææG¤XXæGGææ¤æGXGGXXGll¤l¤XXGlæ¤XXGææGGæl¤XXlGæ¤ææGllGG¤æGGXXXæGGGææG¤¤æXGæGGlææGG¤GlæææææG¤¤æXXGG¤XlGGXXG¤¤¤GllllGællG
+ Workspace applied: Review                                                                    = bench-notes.md 1:1 EDIT 

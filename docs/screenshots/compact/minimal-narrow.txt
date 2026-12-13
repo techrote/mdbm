@@ -1,0 +1,18 @@
+ MDBM  File  Edit  Tile  Navigate  Theme  Scripts      [+T] 
+[bench-notes.md x] continuation-tour.md x                   
+┌ Co[T][M][x]┐|┌ View ────────────────────────────[S][M][x]┐
+│- Guide brac│|│Guide bracket                              │
+│  - Measurem│|│                                           │
+│  - Clearanc│|│Measure the slot before fitting the 24 mm  │
+│            │|│bracket.                                   │
+│            │|│                                           │
+│            │|│Measurements                               │
+│            │|││ Part    │ Width   │                      │
+│            │|│─────────────────────                      │
+│            │|││ Slot    │ 24.0 mm │                      │
+│            │|││ Bracket │ 23.6 mm │                      │
+│            │|│• [x]  Check the drawing.                  │
+│            │|│• [ ]  Deburr the bracket.                 │
+│            │|│Clearance                                  │
+└────────────┘|└───────────────────────────────────────────┘
+ Workspace applied: Reading       = bench-notes.md 1:1 EDIT 
