@@ -110,6 +110,48 @@ def safe_status(message):
 def unavailable(label):
     return lambda p: safe_status(label)
 
+# Previous shipped example bytes. Never rewrite a modified file or dirty draft.
+EXAMPLE_PREVIOUS_SHA256 = {
+    'tour.md': '5d2b4361a0026c53a3bf4cba4bb500504508375fdb35392cf2ffeaf2ed32e08b',
+    'continuation-tour.md': '0fb13eecadb873b3ffad89f9e2e680fd2b8de4862b5801de53a7eb9306af29cc',
+}
+
+def update_bundled_examples(data):
+    """Update untouched examples in a saved browser workspace."""
+    if not isinstance(data, dict) or data.get('schema') != 1:
+        return 0
+    files, documents = data.get('files'), data.get('documents')
+    if not isinstance(files, dict) or not isinstance(documents, list):
+        return 0
+    updated = 0
+    for name, old_sha in EXAMPLE_PREVIOUS_SHA256.items():
+        encoded = files.get(name)
+        if not isinstance(encoded, str):
+            continue
+        try:
+            raw = base64.b64decode(encoded, validate=True)
+        except (ValueError, TypeError):
+            continue
+        if m.hashlib.sha256(raw).hexdigest() != old_sha:
+            continue
+        old = raw.decode('utf-8')
+        affected = [rec for rec in documents if isinstance(rec, dict)
+                    and rec.get('path') in (name, str(ROOT/name))]
+        # Reject any record whose source, dirty state or file format differs.
+        if any(rec.get('dirty') is not False or rec.get('text') != old
+               or rec.get('github') or rec.get('bom')
+               or rec.get('newline', '\n') != '\n' for rec in affected):
+            continue
+        fresh = (APP/'examples'/name).read_bytes()
+        text = fresh.decode('utf-8')
+        if len(fresh)>MAX_FILE or fresh == raw:
+            continue
+        files[name] = base64.b64encode(fresh).decode('ascii')
+        for rec in affected:
+            rec['text'] = text
+        updated += 1
+    return updated
+
 def configure(saved=None):
     global ws, last_preview, last_snapshot
     ROOT.mkdir(exist_ok=True)
@@ -140,8 +182,10 @@ def configure(saved=None):
     # All browser persistence is a separate, validated single-workspace snapshot.
     if saved:
         try:
-            restore(json.loads(saved))
-            ws.status('Browser workspace restored')
+            data = json.loads(saved)
+            updated = update_bundled_examples(data)
+            restore(data)
+            ws.status('Bundled examples updated' if updated else 'Browser workspace restored')
         except Exception as exc:
             ws.status('Previous browser workspace could not be restored: '+m.display_text(exc), True)
             raise

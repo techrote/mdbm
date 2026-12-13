@@ -1,7 +1,7 @@
 schema = "md-editor-theme/1.1"
 id = "maintenance-ecosystem"
 name = "04 · Maintenance Ecosystem"
-description = "Animated lunar-service bay: pulse lamps, relay moths, cable crawlers, coolant drift and diagnostic arcs, adapted into MDBM's bounded data-only compositor."
+description = "Animated cables, lamps, moths, coolant and divider arcs."
 seed = 4202
 seed_mode = "session"
 fps = 12

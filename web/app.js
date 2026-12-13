@@ -112,7 +112,7 @@ async function boot(){
     if(m.type==='loading'){$('loading-text').textContent=m.text;return;}
     if(m.type==='ready'){
       ready=true;$('loading').hidden=true;$('version').textContent=m.version+' · '+m.themes+' themes';
-      setControls(true);resize();focusInput();return;
+      setControls(true);resize();focusInput();requestSnapshot();return;
     }
     if(m.type==='frame'){frame=m.frame;paint(frame);animationPending=false;return;}
     if(m.type==='ack'){inflight=false;pump();return;}

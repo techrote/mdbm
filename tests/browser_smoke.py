@@ -19,6 +19,7 @@ try:
         if page.locator('body').get_attribute('data-ready')!='true':
             raise AssertionError(page.locator('#loading-text').inner_text())
         assert 'themes' in page.locator('#version').inner_text()
+        page.wait_for_function("document.querySelector('#screen').dataset.text.includes('MDBM quick start')")
         print('READY',page.locator('#version').inner_text())
         page.locator('#files').set_input_files({'name':'browser-test.md','mimeType':'text/plain','buffer':b'# Browser test\n\n- [x] Markdown\n\nOriginal text.\n'})
         page.wait_for_function("document.querySelector('#screen').dataset.text.includes('browser-test.md')")

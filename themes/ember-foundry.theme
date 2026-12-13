@@ -2,7 +2,7 @@
 schema = "md-editor-theme/1.1"
 id = "ember-foundry"
 name = "Ember Foundry"
-description = "Charcoal machine panels, warm ivory text, copper braces and sparse traveling forge sparks."
+description = "Dark brown panels, ivory text, copper borders and moving sparks."
 seed = 7527
 seed_mode = "fixed"
 fps = 8

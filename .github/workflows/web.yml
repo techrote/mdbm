@@ -2,9 +2,9 @@ name: Browser workspace
 on:
   push:
     branches: [main, "web/**"]
-    paths: ['web/**', 'tools/stage_web.py', 'tests/browser_smoke.py', 'mdbm.py', 'mdbm.conf', 'themes/**', '.github/workflows/web.yml']
+    paths: ['web/**', 'tools/stage_web.py', 'tests/browser_smoke.py', 'tests/browser_example_migration.py', 'mdbm.py', 'mdbm.conf', 'themes/**', '.github/workflows/web.yml']
   pull_request:
-    paths: ['web/**', 'tools/stage_web.py', 'tests/browser_smoke.py', 'mdbm.py', 'mdbm.conf', 'themes/**', '.github/workflows/web.yml']
+    paths: ['web/**', 'tools/stage_web.py', 'tests/browser_smoke.py', 'tests/browser_example_migration.py', 'mdbm.py', 'mdbm.conf', 'themes/**', '.github/workflows/web.yml']
 permissions:
   contents: read
 jobs:
@@ -19,8 +19,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.12'
-      - run: python -m pip install playwright
+      - run: python -m pip install -e ".[test]" playwright
       - run: python -m playwright install chromium
+      - run: python -m pytest -q tests/browser_example_migration.py
       - run: python tools/stage_web.py
       - run: python tests/browser_smoke.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

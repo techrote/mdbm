@@ -2,7 +2,7 @@
 schema = "md-editor-theme/1.1"
 id = "rust-bastion"
 name = "Rust Bastion"
-description = "Oxidized steel bunker: pitted copper slabs, riveted beams, chipped orange lettering and deep brown extrusion."
+description = "Brown metal, copper borders and orange RUST lettering."
 seed = 91001
 seed_mode = "fixed"
 fps = 6

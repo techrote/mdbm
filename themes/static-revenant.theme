@@ -2,7 +2,7 @@
 schema = "md-editor-theme/1.1"
 id = "static-revenant"
 name = "Static Revenant"
-description = "A damaged monochrome release terminal: silver block letters, deep graphite extrusion, magenta channel ghosts and torn scanlines."
+description = "Grey CRT patterns and silver STATIC lettering."
 seed = 95986
 seed_mode = "fixed"
 fps = 6
