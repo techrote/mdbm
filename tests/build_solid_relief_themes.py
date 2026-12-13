@@ -187,7 +187,7 @@ def build(spec,font):
          '# Shared upper-left light, connected corners, recessed openings and shaded mullions.',
          '# Source: tests/build_solid_relief_themes.py. Data only; no runtime shaders.',
          'schema = "md-editor-theme/1.1"',f'id = {q(spec["id"])}',f'name = {q(spec["name"])}',
-         f'description = {q("Continuous "+spec["form"]+" environment with 32 paired foreground/background tones.")}',
+         f'description = {q("Fitted "+spec["form"]+" frame with 32 paired tones.")}',
          'seed = 73191','seed_mode = "fixed"','fps = 6','\n[palette]']
     out += [f'{k} = {q(v)}' for k,v in palette.items()]
     out += ['\n[geometry]','outer = [2, 3, 2, 3]','border = 3','divider = 2','spacer = 0']

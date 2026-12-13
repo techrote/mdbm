@@ -4,7 +4,7 @@
 schema = "md-editor-theme/1.1"
 id = "reliquary-basalt"
 name = "Reliquary / Basalt Crypt"
-description = "Continuous basalt environment with 32 paired foreground/background tones."
+description = "Fitted basalt frame with 32 paired tones."
 seed = 73191
 seed_mode = "fixed"
 fps = 6

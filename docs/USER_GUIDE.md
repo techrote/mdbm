@@ -1,32 +1,12 @@
 # MDBM reference guide
 
-**A cell-native Markdown reader/editor for the terminal.**
+This guide covers the desktop application. [MDBM Web](https://techrote.github.io/mdbm/) runs the same editor in a browser; it uses imported file copies and browser storage instead of direct filesystem access. Native scripts, system trash and desktop recovery are unavailable there.
 
-Version **1.0.0a5** is a runnable implementation alpha, not a declaration that every acceptance gate in the supplied plan has passed. The application has one runtime Python source, `mdbm.py`. Themes are validated TOML data; they cannot execute code or operate the editor.
-
-The [December 2026 continuation](CONTINUATION_PASS_2026-12-08.md) brings
-public GitHub reading and editable local copies together with the multi-document
-workspace. It improves large-file input, cancellable parsing and network work,
-startup, recovery ownership, script process cleanup, high contrast and small
-terminal interactions. The integrated build also qualifies source/wheel packages
-and a private-runtime Windows evaluator. The report distinguishes successful
-checks from the native terminal and accessibility work still required.
-
-The [November 2026 improvement pass](IMPROVEMENT_PASS_2026-11-03.md)
-adds a searchable document switcher, search across open buffers, and guarded
-Save All. It also repairs multi-document recovery, preview handoffs,
-Windows state-lock probing, installed theme discovery, and ongoing CI.
-
-The [continuation](EXTENSION_PASS_2026-11-03.md) adds bounded per-document
-recovery storage and a recovery inventory, background file/state work and
-open-buffer search, cached Markdown reflow, deferred fragment navigation,
-workspace presets, maximize/restore and transactional appearance controls.
-
-![Actual composed cells: Neon Circuitry](screenshots/neon-circuitry.png)
+See the [README](../README.md) for downloads and the [theme catalogue](THEME_CATALOG.md) for previews. Technical changes and exact-source test results are documented in the [December report](CONTINUATION_PASS_2026-12-08.md).
 
 ## Start on Windows
 
-The continuation CI also builds a **Windows x64 portable evaluator**. Extract the
+CI builds a **Windows x64 portable ZIP**. Extract the
 complete `MDBM` folder and open `0Start.cmd`; its private Python runtime and
 dependencies are included. Local documents need no setup or network access. The
 ZIP contains `PORTABLE-MANIFEST.json` with the source commit and hashes. These are
@@ -103,19 +83,19 @@ For a guided exercise, open
 [`examples/continuation-tour.md`](../examples/continuation-tour.md). It covers
 reading across tabs, Save As, search, layouts, public GitHub copies and recovery.
 
-Filesystem occupies the left column; its **[T]** button switches to Contents without discarding tile memories. View starts above Edit. The right-hand **[S]** buttons swap their order; **[M]** opens a compact tile menu and **[x]** hides a tile. **[+T]**, the Tile menu and **Ctrl+T** restore hidden tiles. At small sizes the application shows one focused tile rather than crushing all four into unusable rectangles.
+Filesystem occupies the left column; its **[T]** button switches to Contents without discarding tile memories. View starts above Edit. The right-hand **[S]** buttons swap their order; **[M]** opens a compact tile menu and **[x]** hides a tile. **[+T]**, the Tile menu and **Ctrl+T** restore hidden tiles. At small sizes the application shows one focused tile instead of displaying all four tiles.
 
 Clicking an unfocused tile focuses it and performs the clicked action. Drag in Edit to select text, double-click for a word, and triple-click for a line. Right-clicking inside a selection preserves it. Clicking ordinary preview text reveals its source block; existing editor selections are retained. Stale preview links/source maps are held until the current generation is ready.
 
-Drag either one-cell divider with the left or right mouse button. Release commits; Escape rolls back. An outside click dismisses the top overlay without also editing the document. Theme selection is transactional: arrows preview, Enter commits, Escape restores the original. An uncommitted preview cannot leak into saved session state.
+Drag either one-cell divider with the left or right mouse button. Release commits; Escape rolls back. An outside click dismisses the top overlay without also editing the document. Theme selection is temporary until confirmed: arrows preview, Enter applies, Escape cancels. An uncommitted preview cannot leak into saved session state.
 
 | Action | Keyboard |
 | --- | --- |
-| Command palette / emergency route | **Ctrl+P** |
+| Command palette | **Ctrl+P** |
 | Restore all tiles | **Ctrl+T** |
 | Open / new / save / Save As | **Ctrl+O / Ctrl+N / Ctrl+S / F4** |
 | Switch document, filtering by name or path | **Ctrl+B** |
-| Quit, with dirty-state guard | **Ctrl+Q** |
+| Quit (prompts for unsaved changes) | **Ctrl+Q** |
 | Focus next / previous tile | **Tab / Shift+Tab** |
 | Direct tile focus | **Alt+1 … Alt+4** |
 | Switch left tile / swap right tiles | **Alt+L / Alt+W** |
@@ -234,9 +214,7 @@ current tile without replacing the saved split layout; **Alt+M** invokes it.
 **Theme → Appearance and accessibility…** previews colour depth, ASCII rendering, high contrast,
 motion and spacing in one panel. Apply commits the choices; Escape/Cancel
 restores the previous settings. Only committed preferences enter session
-state, and `mdbm.conf` remains untouched. The static **Quiet Study** theme
-provides a restrained reading/writing option with narrow, ASCII and monochrome
-fallbacks. The [tailored UI contract](MDBM_TUI_UX_SPEC.md) records the
+state, and `mdbm.conf` remains untouched. **Quiet Study** is static and supports narrow, ASCII and monochrome layouts. The [tailored UI contract](MDBM_TUI_UX_SPEC.md) records the
 source-pinned design decisions and qualification boundaries.
 
 The [theme catalogue](THEME_CATALOG.md) lists **22 additional themes** with

@@ -6,14 +6,14 @@
 ││││                                                                                                                ││││
 ││││┌ Contents ─────[T][M][x]┐ | ┌ View ──────────────────────────────────────────────────────────────────[S][M][x]┐││││
 │││││                        │ | │                                                                                 │││││
-│││││ - Workshop notebook    │ | │ Workshop notebook                                                               │││││
+│││││ - Assembly notebook    │ | │ Assembly notebook                                                               │││││
 │││││   - Bench notes        │ | │                                                                                 │││││
-│││││   - Reading notes      │ | │ Measurements and assembly notes for the guide bracket.                          │││││
+│││││   - Reading notes      │ | │ Guide bracket measurements.                                                     │││││
 │││││     - Links            │ | │                                                                                 │││││
 │││││   - Revision           │ | │ Bench notes                                                                     │││││
 │││││                        │ | │ • [x]  Record the measurements.                                                 │││││
 │││││                 ┌ Replace ──────────────────────────────────────────────────────────────[x]┐                 │││││
-│││││                 │1 literal occurrence(s). Replacement can be undone.                       │                 │││││
+│││││                 │2 literal occurrence(s). Replacement can be undone.                       │                 │││││
 │││││                 │                                                                          │                 │││││
 │││││                 │                                                                          │─────────────────┘││││
 │││││                 │  Replace next                                                            │                  ││││
@@ -21,9 +21,9 @@
 │││││                 │> Cancel                                                                  │                  ││││
 │││││                 └──────────────────────────────────────────────────────────────────────────┘────────[S][M][x]┐││││
 │││││                        │ | │                                                                                 │││││
-│││││                        │ | │   1 # Workshop notebook                                                         │││││
+│││││                        │ | │   1 # Assembly notebook                                                         │││││
 │││││                        │ | │   2                                                                             │││││
-│││││                        │ | │   3 Measurements and assembly notes for the guide bracket.                      │││││
+│││││                        │ | │   3 Guide bracket measurements.                                                 │││││
 │││││                        │ | │   4                                                                             │││││
 │││││                        │ | │   5 ## Bench notes                                                              │││││
 │││││                        │ | │   6                                                                             │││││

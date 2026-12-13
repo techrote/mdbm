@@ -2,7 +2,7 @@
 schema = "md-editor-theme/1.1"
 id = "polar-blueprint"
 name = "Polar Blueprint"
-description = "Cool white drafting sheets with cobalt headings, precise registration crosses and glacial construction lines."
+description = "White background, blue headings and drafting grid."
 seed = 7640
 seed_mode = "fixed"
 fps = 8

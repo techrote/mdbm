@@ -5758,53 +5758,45 @@ class DocumentSearchWorker:
         if self.thread is not __import__('threading').current_thread(): self.thread.join(timeout=.1)
 
 
-WELCOME_TEXT = '''# MDBM — make room for words
+WELCOME_TEXT = '''# MDBM
 
-A Markdown workspace with a terminal-native canvas, four persistent tiles,
-and a protected interaction layer.
+Markdown editor and preview.
 
-## Start here
+| Command | Key |
+| --- | --- |
+| Open file or GitHub URL | Ctrl+O |
+| New document | Ctrl+N |
+| Save / Save As | Ctrl+S / F4 |
+| Switch document | Ctrl+B |
+| Find a command | Ctrl+P |
+| Keyboard guide | F1 |
 
-Press **Ctrl+O** to open a UTF-8 Markdown file, or **Ctrl+N** for a new page.
-Press **Ctrl+S** to save. **Ctrl+P** opens every command; **F10** opens the ribbon.
+## Workspace
 
-- Click in **Edit** to place the caret and start typing.
-- Drag either divider with the left or right mouse button.
-- Use the **[T]** border button to switch Filesystem and Contents.
-- Use **[S]** to swap View and Edit; **[x]** hides a tile.
-- **Ctrl+T** always restores the workspace.
+- Edit contains the Markdown source; View shows the preview.
+- Click a heading in Contents to jump to it.
+- Drag the dividers to resize. Escape cancels a drag.
+- [T] switches Filesystem and Contents. [S] swaps View and Edit.
+- [x] hides a tile. Ctrl+T restores all tiles.
+- Choose a theme from the Theme menu; Enter applies it, Escape cancels.
 
-## A small preview
+## Markdown example
 
-| Layer | Owner | Promise |
-| :--- | :--- | :--- |
-| Content | You | Plain UTF-8 Markdown |
-| Decoration | Theme | Data, never code |
-| Interaction | MDBM | Always reachable |
-
-> A little architecture around your writing — not in its way.
-
-- [x] CommonMark, tables and task lists
-- [x] Unicode-aware editing and source navigation
-- [ ] Your next idea
+- [x] Item complete
+- [ ] Item pending
 
 ```python
-message = "Hello from the protected plane"
-print(message)
+print("Hello, world!")
 ```
 
-Try **Theme → Choose theme**. Highlight previews a theme; Enter commits it;
-Escape restores the previous one. The three reference themes are restrained
-monochrome, neon circuitry and a dense glitch mosaic.
-
-[Back to the beginning](#mdbm-make-room-for-words)
+[Return to top](#mdbm)
 '''
 
 HELP_TEXT = '''MDBM keyboard guide
 
 Ctrl+N  New buffer             Ctrl+O  Open file
 Ctrl+S  Save                   F4       Save as
-F9      Arm next path drop    Ctrl+Q   Guarded quit
+F9      Arm next path drop    Ctrl+Q   Quit
 Ctrl+P  Command palette        Ctrl+T   Restore all tiles
 Ctrl+B  Switch document
 F10     Activate ribbon
@@ -5834,7 +5826,7 @@ Navigate → Search open documents searches literal, case-sensitive text in
 all open buffers, including unsaved edits. Enter reveals a match in Edit;
 results show source line:column and stop after 200 matches.
 File → Save all changed documents saves in tab order. Save As and disk
-conflicts keep their usual guards. Cancelling or failing a save stops the
+conflicts require confirmation. Cancelling or failing a save stops the
 batch; earlier successful saves remain saved. Completion restores the
 original active document. These commands are also in Ctrl+P.
 Ctrl+Tab and Ctrl+Shift+Tab are intentionally not bound: standard terminal
@@ -5860,7 +5852,7 @@ Dialogs: Enter accepts, Escape cancels; destructive choices default to Cancel.
 
 Vim profile: Escape Normal; i/a/o Insert; v Visual; h/j/k/l, w/b, 0/$;
 x delete; y copy; p paste; u undo; Ctrl+R redo; : command palette.
-This is a focused Vim subset, not a complete Vim implementation.
+Only the listed Vim commands are supported.
 
 The application clipboard is private to MDBM. Use terminal paste for OS
 clipboard input. No automatic OSC52 clipboard export is performed.

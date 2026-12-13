@@ -1,7 +1,7 @@
 schema = "md-editor-theme/1.1"
 id = "diagnostic-aurora"
 name = "06 · Diagnostic Aurora"
-description = "Animated service-weather display: drifting aurora bands, prismatic coolant rain and finite arc-storm bursts on host cues."
+description = "Animated colour bands, particles and short arc bursts."
 seed = 31415
 seed_mode = "fixed"
 fps = 12

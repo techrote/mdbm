@@ -4,29 +4,30 @@ import json
 from pathlib import Path
 import mdbm as m
 
-SOURCE = '''# Field Notes
+SOURCE = '''# Assembly notes
 
-A terminal-native page with **clear controls** and *quiet margins*.
+Guide bracket: **24 mm wide**, *0.4 mm clearance*.
 
-## Workspace
+## Checks
 
-- Filesystem explores the root.
-- Contents follows the headings.
-- Edit holds the source.
-- View shows the result.
+- Check the drawing dimensions.
+- Measure the printed bracket.
+- Test the guide in the slot.
+- Record any changes.
 
-## A small program
+## Clearance
 
 ```python
-message = "Make room for words."
-print(message)
+width = 24
+clearance = 0.4
+print(width + clearance)
 ```
 
-> The host protects the cursor, selection, focus and confirmations.
+> Test the fit before final assembly.
 
 ### Navigation
 
-[Return to the top](#field-notes). Keep writing.
+[Return to top](#assembly-notes).
 '''
 THEMES = ('restrained-monochrome', 'neon-circuitry', 'dense-glitch-mosaic')
 ANIMATED_THEMES = ('maintenance-ecosystem', 'relay-moth-swarm', 'diagnostic-aurora')

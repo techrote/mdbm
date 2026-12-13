@@ -6,16 +6,16 @@ Reproduce with `python tests/render_current_gallery.py` after installing the dec
 
 ## Workspace and layout
 
-![Reading and editing together](hero.png)
+![Source and preview](hero.png)
 
 | Capture | Text |
 | --- | --- |
-| [Reading and editing together](hero.png) | [cells](hero.txt) |
+| [Source and preview](hero.png) | [cells](hero.txt) |
 | [Default workspace](layout-default.png) | [cells](layout-default.txt) |
 | [Writing workspace](layout-writing.png) | [cells](layout-writing.txt) |
 | [Reading workspace](layout-reading.png) | [cells](layout-reading.txt) |
 | [Review workspace](layout-review.png) | [cells](layout-review.txt) |
-| [Built-in and saved workspace presets](workspace-presets.png) | [cells](workspace-presets.txt) |
+| [Workspace presets](workspace-presets.png) | [cells](workspace-presets.txt) |
 | [Maximized preview](maximize-view.png) | [cells](maximize-view.txt) |
 | [Compact reading layout](compact-reading.png) | [cells](compact-reading.txt) |
 
@@ -56,7 +56,7 @@ Reproduce with `python tests/render_current_gallery.py` after installing the dec
 | [Motion intensity normal](motion-normal.png) | [cells](motion-normal.txt) |
 | [Motion intensity high](motion-high.png) | [cells](motion-high.txt) |
 | [Motion intensity off](motion-off.png) | [cells](motion-off.txt) |
-| [Decorative theme with behind-content art](decorative-theme.png) | [cells](decorative-theme.txt) |
+| [Immersive mode](decorative-theme.png) | [cells](decorative-theme.txt) |
 | [Outer spacing: 0 cells](spacing-0.png) | [cells](spacing-0.txt) |
 | [Outer spacing: 2 cells](spacing-2.png) | [cells](spacing-2.txt) |
 | [Outer spacing: 4 cells](spacing-4.png) | [cells](spacing-4.txt) |

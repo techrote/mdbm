@@ -1,46 +1,45 @@
-# MDBM / Field Notes
+# MDBM quick start
 
-A quiet page inside a living terminal. **Write below; read above.**
+Open a file with **Ctrl+O**, create one with **Ctrl+N**, or press **F1** for the keyboard guide.
 
-## The four tiles
+## Tiles
 
 | Tile | Purpose |
 | --- | --- |
-| Filesystem | Browse your rooted workspace |
-| Contents | Follow the live heading tree |
-| Edit | Work directly with Markdown source |
-| View | Read the rendered document |
+| Filesystem | Browse files in the workspace |
+| Contents | Navigate headings |
+| Edit | Edit Markdown source |
+| View | Read the formatted preview |
 
-## First flight
+## Try the controls
 
-- [x] Open this document in MDBM.
-- [ ] Click the Edit tile and add a sentence.
-- [ ] Try the Theme menu; Escape cancels a preview.
-- [ ] Drag either divider, then press Escape to roll back.
+- [x] Open this document.
+- [ ] Click Edit and add a line.
+- [ ] Choose a theme; press Escape to cancel the preview.
+- [ ] Resize a tile by dragging a divider. Escape cancels.
 
-> Controls stay readable even when the artspace gets noisy.
+## Markdown examples
+
+**Bold**, *italic*, ~~strikethrough~~ and a [link to the workspace guide](continuation-tour.md).
+
+> This is a block quote.
 
 ```python
 from pathlib import Path
 
-message = "Make room for words."
-print(message)
+print(Path.cwd())
 ```
 
-### Source navigation
+### Navigation
 
-Click ordinary preview text to reveal its source block. Use the Contents
-headings for a keyboard route. [Return to the top](#mdbm-field-notes).
+Click text in View to show its source in Edit. Select a heading in Contents to jump to that section. [Return to top](#mdbm-quick-start).
 
-Unicode source stays intact: café, é, 界. Ambiguous terminal emoji may be
-represented by a safe replacement cell in this alpha.
+UTF-8 examples: café, é, 界. Some emoji may display as replacement cells; the source is retained.
 
-## Safe by default
+## Links and footnotes
 
-HTML stays literal: <script>this is not executed</script>.
-An [external link](https://example.org) asks before opening the system browser.
-~~Theme scripts~~ are not part of the theme language.
+External links require confirmation before opening in the browser. HTML is displayed as text; viewing a code block does not run it.
 
-A small footnote keeps the margins honest.[^note]
+This sentence has a footnote.[^note]
 
-[^note]: The installation uses the declared Markdown extension plugins; an explicitly diagnosed bootstrap renderer is available when they are absent.
+[^note]: MDBM supports CommonMark and the installed Markdown extensions, including tables and task lists.

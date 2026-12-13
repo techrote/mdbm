@@ -3,7 +3,7 @@
 schema = "md-editor-theme/1.1"
 id = "iron-intaglio"
 name = "Iron Intaglio"
-description = "Cast-iron die plate: machined lips, copper bevels, deep letter counters, ribbed webs and concentric lathe-cut bosses."
+description = "Static ASCII plate, machined boss and FORGE lettering."
 seed = 23117
 seed_mode = "fixed"
 fps = 6

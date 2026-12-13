@@ -2,7 +2,7 @@
 schema = "md-editor-theme/1.1"
 id = "void-cathedral"
 name = "Void Cathedral"
-description = "A ruined violet stone vault: angular arches, black recesses, amethyst block type and pale carved edges."
+description = "Purple stone arches and VOID lettering."
 seed = 91998
 seed_mode = "fixed"
 fps = 6

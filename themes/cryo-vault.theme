@@ -2,7 +2,7 @@
 schema = "md-editor-theme/1.1"
 id = "cryo-vault"
 name = "Cryo Vault"
-description = "Frozen chrome archive: fractured cyan slabs, white specular edges, blue-black depth and drifting frost grit."
+description = "Blue metal, white fracture lines and CRYO lettering."
 seed = 93992
 seed_mode = "fixed"
 fps = 6

@@ -1,14 +1,14 @@
 # mdbm
 
-A Markdown reader and editor for the terminal. Keep a rendered page, its source and your other documents in one workspace. Files are ordinary UTF-8 text; there is no proprietary notebook format.
+A terminal Markdown editor with live preview, document tabs, a file browser and heading navigation. Files are UTF-8 text.
 
 ![MDBM in the Review workspace, using Polar Blueprint](docs/screenshots/current/hero.png)
 
-*The Review workspace, with the document outline, live Markdown preview and editor.*
+## Run MDBM
 
-## Try it
+**Browser:** [Open MDBM Web](https://techrote.github.io/mdbm/). Import files, edit browser-local copies and download your work. The web alpha uses the desktop Python editor and themes through WebAssembly. Native scripts, system trash and desktop recovery are unavailable.
 
-**Windows:** [Download the portable x64 build](https://github.com/techrote/mdbm/actions/runs/49071192906/artifacts/16658657780) from the passing mainline CI run (GitHub sign-in may be required). Extract the whole `MDBM` folder and open `0Start.cmd`. Python and the required libraries are included.
+**Windows:** [Download the portable x64 build](https://github.com/techrote/mdbm/actions/runs/49071192906/artifacts/16658657780) from the desktop CI run (GitHub sign-in may be required). Extract the whole `MDBM` folder and open `0Start.cmd`. Python and the required libraries are included.
 
 For a source checkout or ZIP, install Python 3.11 or newer, run `1Setup.cmd` once, then `0Start.cmd`.
 
@@ -20,7 +20,7 @@ python3 -m venv .venv
 ./start.sh examples/continuation-tour.md
 ```
 
-Pass a Markdown file or directory to the launcher to open it directly. With no argument, MDBM offers your previous session or opens its welcome page. The [workspace tour](examples/continuation-tour.md) is a good place to start.
+Pass a Markdown file or directory to the launcher to open it directly. With no argument, MDBM offers your previous session or opens its welcome page. The [workspace tour](examples/continuation-tour.md) lists the controls.
 
 ## Work with several documents
 
@@ -46,23 +46,23 @@ The same URL can be entered with **Ctrl+O** or **File → Open GitHub Markdown U
 
 ## Arrange the workspace
 
-Choose Default, Writing, Reading or Review from the Tile menu, or save a layout of your own. Maximize a tile with **Alt+M** and press it again to return to the previous split. The application adapts to narrow terminals rather than squeezing every tile onto the screen.
+Choose Default, Writing, Reading or Review from the Tile menu, or save a layout of your own. Maximize a tile with **Alt+M** and press it again to return to the previous split. Small terminals show one focused tile at a time.
 
 ![Reading layout](docs/screenshots/current/layout-reading.png)
 
-Choose from quiet static themes, colourful terminal art and animated designs. Themes are TOML data, not code. The appearance panel lets you preview colour depth, ASCII display, high contrast, motion, spacing and behind-content artwork before applying the changes.
+Choose static or animated themes. Themes are TOML data, not code. The appearance panel lets you preview colour depth, ASCII display, high contrast, motion, spacing and behind-content artwork before applying the changes.
 
 ![Appearance settings with live preview](docs/screenshots/current/appearance-controls.png)
 
 See the [theme catalogue](docs/THEME_CATALOG.md) and the [current screenshot gallery](docs/screenshots/current/README.md) for the layouts, colour modes, accessibility controls and more.
 
-## Keep your work
+## Saving and recovery
 
 MDBM checks for conflicting disk changes before saving. Unsaved work has a separate recovery store; inspect, restore or discard retained snapshots through the File menu. Restoring a draft does not overwrite the original file.
 
 ![Inspecting a retained draft before restoring or discarding it](docs/screenshots/current/recovery-inspect.png)
 
-A separately configured allowlist can expose trusted local Python scripts. MDBM asks before running them, displays their output and lets you cancel an invocation. This is not a sandbox; scripts run with your permissions. Documents and themes cannot start them.
+On desktop, the script allowlist specifies which local Python scripts may run. MDBM asks before running them, displays their output and lets you cancel an invocation. This is not a sandbox; scripts run with your permissions. Documents and themes cannot start them.
 
 ## Shortcuts
 
@@ -83,6 +83,6 @@ A separately configured allowlist can expose trusted local Python scripts. MDBM 
 - [Theme catalogue](docs/THEME_CATALOG.md) · [Configuration](docs/CONFIG_FILE_SPEC.md) · [Theme format](docs/THEME_FILE_SPEC.md)
 - [Test and acceptance plan](docs/TEST_AND_ACCEPTANCE_PLAN.md) · [Security model](docs/SECURITY_MODEL.md)
 
-MDBM is currently **1.0.0a5**. The [merged runtime passed the five-platform regression and packaging matrix](https://github.com/techrote/mdbm/actions/runs/49071192906). The portable build is an alpha evaluator, not a tagged release. Physical terminal compatibility and accessibility still need wider testing; use copies of important documents while evaluating it.
+MDBM is currently **1.0.0a5**. The [merged runtime passed the five-platform regression and packaging matrix](https://github.com/techrote/mdbm/actions/runs/49071192906). The portable build is an alpha, not a tagged release. Physical terminal compatibility and accessibility still need wider testing; use copies of important documents while evaluating it.
 
 Screenshots are rendered from MDBM's actual terminal cell buffers using DejaVu Sans Mono and reference colour palettes. The GitHub examples use an offline Contents API fixture. They are not photographs of a particular terminal emulator.

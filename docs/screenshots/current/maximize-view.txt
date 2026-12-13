@@ -6,9 +6,9 @@
 ││││                                                                                                                ││││
 ││││┌ View ───────────────────────────────────────────────────────────────────────────────────────────────[S][M][x]┐││││
 │││││                                                                                                              │││││
-│││││ Workshop notebook                                                                                            │││││
+│││││ Assembly notebook                                                                                            │││││
 │││││                                                                                                              │││││
-│││││ Measurements and assembly notes for the guide bracket.                                                       │││││
+│││││ Guide bracket measurements.                                                                                  │││││
 │││││                                                                                                              │││││
 │││││ Bench notes                                                                                                  │││││
 │││││ • [x]  Record the measurements.                                                                              │││││
@@ -21,7 +21,7 @@
 │││││                                                                                                              │││││
 │││││ Reading notes                                                                                                │││││
 │││││                                                                                                              │││││
-│││││ The source and rendered page stay together. A note can point elsewhere.[1]                                   │││││
+│││││ Check the clearance before assembly.[1]                                                                      │││││
 │││││                                                                                                              │││││
 │││││ Links                                                                                                        │││││
 │││││                                                                                                              │││││

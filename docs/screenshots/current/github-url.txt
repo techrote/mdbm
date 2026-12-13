@@ -6,9 +6,9 @@
 ││││                                                                                                                ││││
 ││││┌ Filesystem ──────────[T][M][x]┐ | ┌ View ───────────────────────────────────────────────────────────[S][M][x]┐││││
 │││││                               │ | │                                                                          │││││
-│││││ > archive/                    │ | │ Workshop notebook                                                        │││││
+│││││ > archive/                    │ | │ Assembly notebook                                                        │││││
 │││││   notebook.md                 │ | │                                                                          │││││
-│││││   notes.md                    │ | │ Measurements and assembly notes for the guide bracket.                   │││││
+│││││   notes.md                    │ | │ Guide bracket measurements.                                              │││││
 │││││                               │ | │                                                                          │││││
 │││││                               │ | │ Bench notes                                                              │││││
 │││││           ┌ GitHub Markdown URL ──────────────────────────────────────────────────────────────[x]┐           │││││
@@ -20,9 +20,9 @@
 │││││           │                                                                                      │            ││││
 │││││           │[ Accept: Enter ]   [ Cancel: Esc ]                                                   │──[S][M][x]┐││││
 │││││           └──────────────────────────────────────────────────────────────────────────────────────┘           │││││
-│││││                               │ | │   1 # Workshop notebook                                                  │││││
+│││││                               │ | │   1 # Assembly notebook                                                  │││││
 │││││                               │ | │   2                                                                      │││││
-│││││                               │ | │   3 Measurements and assembly notes for the guide bracket.               │││││
+│││││                               │ | │   3 Guide bracket measurements.                                          │││││
 │││││                               │ | │   4                                                                      │││││
 │││││                               │ | │   5 ## Bench notes                                                       │││││
 │││││                               │ | │   6                                                                      │││││

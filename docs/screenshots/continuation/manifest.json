@@ -1,14 +1,14 @@
 {
   "schema": "mdbm-compositor-gallery/1.0",
-  "runtime_sha256": "a125c51e613c8c3cf5f59d6f321b270e5a1a419e21e68e57c022d5a7e546e003",
-  "script_sha256": "98c7c67438f7c1c094338f02d1bec550436de3f34a0c116f064cf6df18c048b4",
+  "runtime_sha256": "b270199ed83e675b7ac96c82e6e9b964c7a1189b0129da742cab575f5905cd90",
+  "script_sha256": "87ea5b788ba8b4b56ffddffc456a0223db92ef53a05b50c36c74e734ded1f38f",
   "scope": "Render December review scenes from actual MDBM cells (optional Pillow tool).\n\nAll documents are deterministic local fixtures. The remote scene uses an\nexplicit offline model and does not fetch a repository or image. These are\ncompositor views in DejaVu Sans Mono, not native-terminal screenshots.",
   "scenes": [
     {
       "file": "review-desk.png",
       "width": 120,
       "height": 40,
-      "sha256": "affcd86027363e45e79a5f18a81b44cd65206fba2db390fc37e3ea065b1498f9",
+      "sha256": "c009461a0508c3632d47468021eac887aa3620638c16e46f8fa246ea0ffb8ea6",
       "theme": "quiet-study",
       "visible_hits": 71,
       "diagnostics": []
@@ -35,7 +35,7 @@
       "file": "preview-budget.png",
       "width": 120,
       "height": 40,
-      "sha256": "2a3aa37295bccc2c01467e41fe83aa47d129a8a48ca298c0a0bc4fe4a41a47fe",
+      "sha256": "89be00113cd96a82c5b43ce88474dcff679444207e771f4453a0c4b2446f8f8d",
       "theme": "quiet-study",
       "visible_hits": 50,
       "diagnostics": [

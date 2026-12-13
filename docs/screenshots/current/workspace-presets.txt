@@ -6,9 +6,9 @@
 ││││                                                                                                                ││││
 ││││┌ Contents ─────[T][M][x]┐ | ┌ View ──────────────────────────────────────────────────────────────────[S][M][x]┐││││
 │││││                        │ | │                                                                                 │││││
-│││││ - Workshop notebook    │ | │ Workshop notebook                                                               │││││
+│││││ - Assembly notebook    │ | │ Assembly notebook                                                               │││││
 │││││   - Bench notes        │ | │                                                                                 │││││
-│││││   - Reading notes      │ | │ Measurements and assembly notes for the guide bracket.                          │││││
+│││││   - Reading notes      │ | │ Guide bracket measurements.                                                     │││││
 │││││     - Links            │ | │                                                                                 │││││
 │││││                        │ | │ Bench notes                                                                     │││││
 │││││                 ┌ Workspace presets ────────────────────────────────────────────────────[x]┐                 │││││
@@ -18,12 +18,12 @@
 │││││                 │  Writing · focused source editor                                         │─────────────────┘││││
 │││││                 │  Reading · contents and rendered page                                    │                  ││││
 │││││                 │> Review · contents, preview and source                                   │------------------││││
-│││││                 │  Saved · Workshop review                                                 │                  ││││
+│││││                 │  Saved · Assembly review                                                 │                  ││││
 │││││                 │                                                                          │────────[S][M][x]┐││││
 │││││                 └──────────────────────────────────────────────────────────────────────────┘                 │││││
-│││││                        │ | │   1 # Workshop notebook                                                         │││││
+│││││                        │ | │   1 # Assembly notebook                                                         │││││
 │││││                        │ | │   2                                                                             │││││
-│││││                        │ | │   3 Measurements and assembly notes for the guide bracket.                      │││││
+│││││                        │ | │   3 Guide bracket measurements.                                                 │││││
 │││││                        │ | │   4                                                                             │││││
 │││││                        │ | │   5 ## Bench notes                                                              │││││
 │││││                        │ | │   6                                                                             │││││
@@ -33,4 +33,4 @@
 ╰╰╰╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯╯╯╯
 ╰╰╰╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯╯╯╯
 ╰╰╰╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯╯╯╯
- Workspace saved: Workshop review                                                                = notebook.md 1:1 EDIT 
+ Workspace saved: Assembly review                                                                = notebook.md 1:1 EDIT 

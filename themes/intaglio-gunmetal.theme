@@ -4,7 +4,7 @@
 schema = "md-editor-theme/1.1"
 id = "intaglio-gunmetal"
 name = "Intaglio / Gunmetal Diepress"
-description = "Continuous gunmetal environment with 32 paired foreground/background tones."
+description = "Fitted gunmetal frame with 32 paired tones."
 seed = 73191
 seed_mode = "fixed"
 fps = 6

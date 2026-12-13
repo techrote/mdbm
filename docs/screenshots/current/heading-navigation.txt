@@ -6,7 +6,7 @@
 ││││                                                                                                                ││││
 ││││┌ Contents ─────[T][M][x]┐ | ┌ View ──────────────────────────────────────────────────────────────────[S][M][x]┐││││
 │││││                        │ | │                                                                                 │││││
-│││││ - Workshop notebook    │ | │ Links                                                                           │││││
+│││││ - Assembly notebook    │ | │ Links                                                                           │││││
 │││││   - Bench notes        │ | │                                                                                 │││││
 │││││   - Reading notes      │ | │ Next document · Return to top                                                   │││││
 │││││     - Links            │ | │ ┌ python                                                                        │││││

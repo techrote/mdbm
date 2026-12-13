@@ -2,7 +2,7 @@
 schema = "md-editor-theme/1.1"
 id = "desert-cartography"
 name = "Desert Cartography"
-description = "Sandstone atlas paper, dark umber labels, terracotta contours, turquoise waypoints and compass rose margins."
+description = "Sand-coloured background, contour lines and compass marks."
 seed = 7866
 seed_mode = "fixed"
 fps = 8

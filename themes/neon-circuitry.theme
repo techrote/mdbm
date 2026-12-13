@@ -1,7 +1,7 @@
 schema = "md-editor-theme/1.1"
 id = "neon-circuitry"
 name = "02 · Neon Circuitry"
-description = "Midnight drafting bay with cyan rails, violet circuit modules and sparse amber nodes."
+description = "Dark background, cyan borders, violet circuits and amber accents."
 seed = 10841
 seed_mode = "fixed"
 fps = 12

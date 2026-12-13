@@ -6,24 +6,24 @@
 ││││                                                                                                                ││││
 ││││┌ Contents ─────[T][M][x]┐ | ┌ View ──────────────────────────────────────────────────────────────────[S][M][x]┐││││
 │││││                        │ | │                                                                                 │││││
-│││││ - Workshop notebook    │ | │ Workshop notebook                                                               │││││
+│││││ - Assembly notebook    │ | │ Assembly notebook                                                               │││││
 │││││   - Bench notes        │ | │                                                                                 │││││
-│││││   - Reading notes      │ | │ Measurements and assembly notes for the guide bracket.                          │││││
+│││││   - Reading notes      │ | │ Guide bracket measurements.                                                     │││││
 │││││     - Links            │ | │                                                                                 │││││
 │││││                        │ | │ Bench notes                                                                     │││││
 │││││                        │ | │ • [x]  Record the measurements.                                                 │││││
-│││││                 ┌ Search open documents · 2 matches ────────────────────────────────────[x]┐                 │││││
+│││││                 ┌ Search open documents · 3 matches ────────────────────────────────────[x]┐                 │││││
 │││││                 │Case-sensitive literal text · Enter reveals · Esc cancels                 │                 │││││
 │││││                 │                                                                          │                 │││││
-│││││                 │> notebook.md:7:18  - [x] Record the measurements.                        │─────────────────┘││││
-│││││                 │  notes.md:7:14  - Record the measurements.                               │                  ││││
-│││││                 │                                                                          │------------------││││
-│││││                 └──────────────────────────────────────────────────────────────────────────┘                  ││││
-│││││                        │ | ┌ Edit ──────────────────────────────────────────────────────────────────[S][M][x]┐││││
+│││││                 │> notebook.md:3:15  Guide bracket measurements.                           │─────────────────┘││││
+│││││                 │  notebook.md:7:18  - [x] Record the measurements.                        │                  ││││
+│││││                 │  notes.md:7:14  - Record the measurements.                               │------------------││││
+│││││                 │                                                                          │                  ││││
+│││││                 └──────────────────────────────────────────────────────────────────────────┘────────[S][M][x]┐││││
 │││││                        │ | │                                                                                 │││││
-│││││                        │ | │   1 # Workshop notebook                                                         │││││
+│││││                        │ | │   1 # Assembly notebook                                                         │││││
 │││││                        │ | │   2                                                                             │││││
-│││││                        │ | │   3 Measurements and assembly notes for the guide bracket.                      │││││
+│││││                        │ | │   3 Guide bracket measurements.                                                 │││││
 │││││                        │ | │   4                                                                             │││││
 │││││                        │ | │   5 ## Bench notes                                                              │││││
 │││││                        │ | │   6                                                                             │││││
