@@ -1,0 +1,42 @@
+name: Render documentation gallery
+on:
+  push:
+    branches: [docs/readme-gallery-20261213]
+    paths: ['.github/workflows/render-current-gallery.yml']
+permissions:
+  contents: write
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-dejavu-core fonts-dejavu-extra
+          python -m pip install -r requirements.txt Pillow
+      - run: python tests/render_current_gallery.py
+      - name: Verify gallery and publish captures
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, hashlib
+          from pathlib import Path
+          p=Path('docs/screenshots/current')
+          m=json.loads((p/'manifest.json').read_text())
+          assert len(m['scenes'])==54
+          for s in m['scenes']:
+              f=p/s['file']
+              assert f.is_file() and hashlib.sha256(f.read_bytes()).hexdigest()==s['sha256']
+              assert f.with_suffix('.txt').is_file()
+          assert m['runtime_sha256']==hashlib.sha256(Path('mdbm.py').read_bytes()).hexdigest()
+          assert m['script_sha256']==hashlib.sha256(Path('tests/render_current_gallery.py').read_bytes()).hexdigest()
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add docs/screenshots/current/
+          git commit -m 'Capture 54 actual MDBM workspace views'
+          git push origin HEAD:refs/heads/docs/readme-gallery-20261213
