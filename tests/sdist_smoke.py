@@ -22,7 +22,7 @@ def main() -> None:
         roots=[p for p in temporary.iterdir() if p.is_dir()]
         assert len(roots)==1
         root=roots[0]
-        for name in ('0Start.cmd','1Setup.cmd','start.sh','mdbm.conf','requirements.txt',
+        for name in ('0Start.cmd','1Setup.cmd','start.sh','mdbm.conf','mdbm-minimal.conf','mdbm-tight.conf','requirements.txt',
                      'tools/build_windows_portable.py','tests/conftest.py','tests/render_support.py',
                      'tests/golden/frames.json','tests/fixtures/legacy-safe.theme'):
             assert (root/name).is_file(), 'Source archive missing '+name
