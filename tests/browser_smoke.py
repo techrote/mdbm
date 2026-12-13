@@ -31,6 +31,7 @@ try:
         assert d.value.path().read_bytes()==b'browser proof 123'
         page.locator('button[data-command="file.save"]').click()
         page.wait_for_function("document.querySelector('#screen').dataset.text.toLowerCase().includes('save as')")
+        page.keyboard.press('Control+a')
         page.keyboard.type('browser-new.md')
         page.keyboard.press('Enter')
         page.wait_for_function("document.querySelector('#screen').dataset.text.includes('browser-new.md')",timeout=20000)

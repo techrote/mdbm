@@ -13,7 +13,7 @@ async function start(message){
   importScripts(CDN+'pyodide.js');
   py=await loadPyodide({indexURL:CDN,stdout:s=>console.log(s),stderr:s=>console.warn(s)});
   status('Loading Markdown and Unicode packages…');
-  await py.loadPackage(['micropip','regex','prompt_toolkit','Pygments']);
+  await py.loadPackage(['micropip','regex','prompt_toolkit','Pygments','ssl']);
   await py.runPythonAsync("import micropip\nawait micropip.install(['markdown-it-py==4.2.0','mdit-py-plugins==0.6.1'])");
   status('Loading MDBM workspace and themes…');
   const manifest=JSON.parse(new TextDecoder().decode(await checkedFetch('runtime/assets.json')));
