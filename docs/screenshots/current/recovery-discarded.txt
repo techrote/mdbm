@@ -6,24 +6,24 @@
 ││││                                                                                                                ││││
 ││││┌ Contents ─────[T][M][x]┐ | ┌ View ──────────────────────────────────────────────────────────────────[S][M][x]┐││││
 │││││                        │ | │                                                                                 │││││
-│││││ - Workshop notebook    │ | │ Workshop notebook                                                               │││││
+│││││ - Assembly notebook    │ | │ Assembly notebook                                                               │││││
 │││││   - Bench notes        │ | │                                                                                 │││││
-│││││   - Reading notes      │ | │ Measurements and assembly notes for the guide bracket.                          │││││
+│││││   - Reading notes      │ | │ Guide bracket measurements.                                                     │││││
 │││││     - Links            │ | │                                                                                 │││││
 │││││                        │ | │ Bench notes                                                                     │││││
 │││││                        │ | │ • [x]  Record the measurements.                                                 │││││
 │││││                 ┌ Recovery inventory · 1–2 of 2 ────────────────────────────────────────[x]┐                 │││││
 │││││                 │0.0 / 2112 MiB · Newest first · Enter inspects · Esc closes               │                 │││││
 │││││                 │                                                                          │                 │││││
-│││││                 │> 2026-12-13 10:26  1 doc(s) · 0.7 KiB text · active · /tmp/mdbm-gallery-5│─────────────────┘││││
-│││││                 │  2026-12-06 08:15  1 doc(s) · 0.6 KiB text · saved · /tmp/mdbm-gallery-5u│                  ││││
+│││││                 │> 2026-12-13 11:34  1 doc(s) · 0.6 KiB text · active · /tmp/mdbm-gallery-t│─────────────────┘││││
+│││││                 │  2026-12-06 08:15  1 doc(s) · 0.6 KiB text · saved · /tmp/mdbm-gallery-th│                  ││││
 │││││                 │  Reclaim unreferenced recovery content                                   │------------------││││
 │││││                 │                                                                          │                  ││││
 │││││                 └──────────────────────────────────────────────────────────────────────────┘────────[S][M][x]┐││││
 │││││                        │ | │                                                                                 │││││
-│││││                        │ | │   1 # Workshop notebook                                                         │││││
+│││││                        │ | │   1 # Assembly notebook                                                         │││││
 │││││                        │ | │   2                                                                             │││││
-│││││                        │ | │   3 Measurements and assembly notes for the guide bracket.                      │││││
+│││││                        │ | │   3 Guide bracket measurements.                                                 │││││
 │││││                        │ | │   4                                                                             │││││
 │││││                        │ | │   5 ## Bench notes                                                              │││││
 │││││                        │ | │   6                                                                             │││││

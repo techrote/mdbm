@@ -6,9 +6,9 @@
 ││││                                                                                                                ││││
 ││││┌ Edit ───────────────────────────────────────────────────────────────────────────────────────────────[S][M][x]┐││││
 │││││                                                                                                              │││││
-│││││   1 # Workshop notebook                                                                                      │││││
+│││││   1 # Assembly notebook                                                                                      │││││
 │││││   2                                                                                                          │││││
-│││││   3 Measurements and assembly notes for the guide bracket.                                                   │││││
+│││││   3 Guide bracket measurements.                                                                              │││││
 │││││   4                                                                                                          │││││
 │││││   5 ## Bench notes                                                                                           │││││
 │││││   6                                                                                                          │││││
@@ -23,7 +23,7 @@
 │││││  15                                                                                                          │││││
 │││││  16 ## Reading notes                                                                                         │││││
 │││││  17                                                                                                          │││││
-│││││  18 The source and rendered page stay together. A note can point elsewhere.[^fit]                            │││││
+│││││  18 Check the clearance before assembly.[^fit]                                                               │││││
 │││││  19                                                                                                          │││││
 │││││  20 ### Links                                                                                                │││││
 │││││  21                                                                                                          │││││

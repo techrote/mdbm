@@ -2,9 +2,9 @@
 [notebook.md x] notes.md x                                                                          
 + Contents --[T][M][x]+ | + View ---------------------------------------------------------[S][M][x]+
 |                     | | |                                                                        |
-| - Workshop notebook | | | Workshop notebook                                                      |
+| - Assembly notebook | | | Assembly notebook                                                      |
 |   - Bench notes     | | |                                                                        |
-|   - Reading notes   | | | Measurements and assembly notes for the guide bracket.                 |
+|   - Reading notes   | | | Guide bracket measurements.                                            |
 |     - Links         | | |                                                                        |
 |   - Revisi+ Appearance ? live preview --------------------------------------------[x]+           |
 |           |Enter/click changes a setting ? Apply keeps changes ? Esc restores        |           |
@@ -20,7 +20,7 @@
 |           |  Cancel preview                                                          |           |
 |           |                                                                          |           |
 |           +--------------------------------------------------------------------------+           |
-|                     | | |   3 Measurements and assembly notes for the guide bracket.             |
+|                     | | |   3 Guide bracket measurements.                                        |
 |                     | | |   4                                                                    |
 |                     | | |   5 ## Bench notes                                                     |
 |                     | | |   6                                                                    |

@@ -1,12 +1,12 @@
  MDBM  File  Edit  Tile  Navigate  [+T] 
 [notebook.md x] notes.md x              
 ┌ View ───────────────────────[S][M][x]┐
-│together. A note can point elsewhere. │
-│[1]                                   │
 │                                      │
 │Links                                 │
 │                                      │
 │Next document · Return to top         │
 │┌ python                              │
+│  clearance = 0.4                     │
+│  print(f"Clearance: {clearance} mm") │
 └──────────────────────────────────────┘
  Workspace applied: Review       = 20:1 

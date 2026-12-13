@@ -7,14 +7,14 @@
 ││││┌ Contents ─────[T][M][x]┐ | ┌ View ──────────────────────────────────────────────────────────────────[S][M][x]┐││││
 │││││                        │ | │                                                                                 │││││
 │││││ - Review desk          │ | │ Review desk                                                                     │││││
-│││││   - Today's checklist  │ | │                                                                                 │││││
-│││││   - Notes with destina │ | │ Read the page, keep a source selection, and return to your own tab position.    │││││
+│││││   - Checklist          │ | │                                                                                 │││││
+│││││   - Footnotes          │ | │ Select text in Edit to test source selection and tab restoration.               │││││
 │││││     - fn-1             │ | │                                                                                 │││││
-│││││   - Code stays text    │ | │ Today's checklist                                                               │││││
+│││││   - Code example       │ | │ Checklist                                                                       │││││
 │││││                        │ | │ • [x]  Open the command palette.                                                │││││
 │││││                        │ | │ • [x]  Keep source and preview together.                                        │││││
 │││││                        │ | │ • [ ]  Save a working copy.                                                     │││││
-│││││                        │ | │ Notes with destinations                                                         │││││
+│││││                        │ | │ Footnotes                                                                       │││││
 │││││                        │ | │                                                                                 │││││
 │││││                        │ | │                                                                                 │││││
 │││││                        │ | └─────────────────────────────────────────────────────────────────────────────────┘││││
@@ -25,9 +25,9 @@
 │││││                        │ | │                                                                                 │││││
 │││││                        │ | │   1 # Review desk                                                               │││││
 │││││                        │ | │   2                                                                             │││││
-│││││                        │ | │   3 Read the page, keep a source selection, and return to your own tab position │││││
+│││││                        │ | │   3 Select text in Edit to test source selection and tab restoration.           │││││
 │││││                        │ | │   4                                                                             │││││
-│││││                        │ | │   5 ## Today's checklist                                                        │││││
+│││││                        │ | │   5 ## Checklist                                                                │││││
 │││││                        │ | │   6                                                                             │││││
 │││││                        │ | │   7 - [x] Open the command palette.                                             │││││
 │││││                        │ | │   8 - [x] Keep source and preview together.                                     │││││
@@ -37,4 +37,4 @@
 ╰╰╰╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯╯╯╯
 ╰╰╰╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯╯╯╯
 ╰╰╰╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯╯╯╯
- Review workspace · source selection and reading position stay independent.                        = notes.md 3:39 EDIT 
+ Review workspace: source selection retained.                                                      = notes.md 3:45 EDIT 

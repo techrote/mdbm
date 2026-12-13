@@ -6,7 +6,7 @@
 ││││                                                                                                                ││││
 ││││┌ Contents ─────[T][M][x]┐ | ┌ View ──────────────────────────────────────────────────────────────────[S][M][x]┐││││
 │││││                 ┌ Choose theme · arrows preview · Enter applies ────────────────────────[x]┐                 │││││
-│││││ - Workshop noteb│Preview: arrows · commit: Enter · cancel: Esc                             │                 │││││
+│││││ - Assembly noteb│Preview: arrows · commit: Enter · cancel: Esc                             │                 │││││
 │││││   - Bench notes │                                                                          │                 │││││
 │││││   - Reading note│  05 · Relay Moth Swarm                                                   │                 │││││
 │││││     - Links     │  06 · Diagnostic Aurora                                                  │                 │││││
