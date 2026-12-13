@@ -3,7 +3,7 @@
 schema = "md-editor-theme/1.1"
 id = "glacier-monolith"
 name = "Glacier Monolith"
-description = "Fractured blue ice: polished planes, splintered edges, diagonal refraction seams and a sunken ICE inscription."
+description = "Static ASCII ice planes, fractures and ICE lettering."
 seed = 25121
 seed_mode = "fixed"
 fps = 6

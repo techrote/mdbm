@@ -4,7 +4,7 @@
 schema = "md-editor-theme/1.1"
 id = "monolith-aurora"
 name = "Monolith / Aurora Grotto"
-description = "Continuous aurora environment with 32 paired foreground/background tones."
+description = "Fitted aurora frame with 32 paired tones."
 seed = 73191
 seed_mode = "fixed"
 fps = 6

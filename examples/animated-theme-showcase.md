@@ -1,27 +1,15 @@
-# Animated Theme Showcase
+# Animated themes
 
-This document is intentionally plain: the movement belongs to the theme, not the Markdown.
-Open it while switching among the animated reference examples with **Theme → Choose theme**.
+Use Theme → Choose theme to preview these three designs.
 
-## 04 · Maintenance Ecosystem
+| Theme | Animation |
+| --- | --- |
+| Maintenance Ecosystem | Moving cables, lamps, moths, coolant and divider arcs |
+| Relay Moth Swarm | Moving glyphs, orbital drift and signal points |
+| Diagnostic Aurora | Moving colour bands, coolant and brief arc bursts |
 
-A lunar-service maintenance bay with moving cable crawlers, pulse lamps, drifting relay moths,
-falling coolant and a diagnostic underlay. Saving successfully produces a short divider arc.
-Press **F8** to fire the user-cue arc burst directly.
+Maintenance Ecosystem and Diagnostic Aurora respond to save cues. Relay Moth Swarm responds to focus changes. F8 triggers the manual cue where supported.
 
-## 05 · Relay Moth Swarm
+Theme → Cycle motion intensity selects off, reduced, normal or high. Reduced motion freezes or removes animation. Controls and document text remain available at all settings.
 
-A quieter theme built around the relay-moth motion language: wing-frame cycling, slow orbit drift,
-ribbon traces, breathing density and sparse signal points. Focus changes briefly excite the swarm.
-
-## 06 · Diagnostic Aurora
-
-Layered service-weather bands move in opposing directions while prismatic coolant falls through the
-outer artspace. Save success and failure cues produce finite arc-storm bursts; **F8** triggers the
-manual storm cue.
-
-## Motion policy
-
-**Theme → Cycle motion intensity** switches among off, reduced, normal and high. Reduced and off
-freeze or remove animated decoration without changing workspace behavior. Host-owned cursor,
-selection, focus, menus, alerts and confirmations remain protected at every motion level.
+[Theme catalogue](../docs/THEME_CATALOG.md)

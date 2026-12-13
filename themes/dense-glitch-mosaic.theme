@@ -1,7 +1,7 @@
 schema = "md-editor-theme/1.1"
 id = "dense-glitch-mosaic"
 name = "03 · Dense Glitch Mosaic"
-description = "Layered signal archaeology: token-grid panels, broken rails, RLE texture and bounded chromatic interference."
+description = "Dense grid and broken borders with multicoloured interference."
 seed = 67
 seed_mode = "fixed"
 fps = 12

@@ -19,17 +19,17 @@ from render_workspace_tools import save_canvas
 
 SOURCE='''# Review desk
 
-Read the page, keep a source selection, and return to your own tab position.
+Select text in Edit to test source selection and tab restoration.
 
-## Today's checklist
+## Checklist
 
 - [x] Open the command palette.
 - [x] Keep source and preview together.
 - [ ] Save a working copy.
 
-## Notes with destinations
+## Footnotes
 
-This sentence has a note.[^review] Its heading remains independent.
+This sentence has a note.[^review]
 
 ### fn-1
 
@@ -37,14 +37,14 @@ This sentence has a note.[^review] Its heading remains independent.
 
 [^review]: A footnote has its own target and a return link.
 
-## Code stays text
+## Code example
 
 ```python
-message = "Make room for words."
-print(message)
+clearance = 0.4
+print(clearance)
 ```
 
-> Edits, reading positions and navigation belong to their document.
+> Retain the original drawing.
 '''
 
 
@@ -87,7 +87,7 @@ def main():
         w.open_path('checklist.md');w.activate_document(w.documents[0].id)
         w.doc.move_to(w.doc.text.index('source selection'))
         w.doc.move_to(w.doc.cursor+len('source selection'),True)
-        w.status('Review workspace · source selection and reading position stay independent.')
+        w.status('Review workspace: source selection retained.')
         records.append(render(w,120,40,output/'review-desk.png'))
 
         w=workspace(base/'copy-workspace')
@@ -108,7 +108,7 @@ def main():
         large=w.files.root/'large-source.md'
         large.write_text('A long delimiter run: '+'*'*700_000,encoding='utf-8')
         w.set_document(m.DocumentModel.loaded(w.files.load(large)))
-        w.status('Source remains editable · a preview limit does not discard document text.')
+        w.status('Preview limit reached; source remains editable.')
         records.append(render(w,120,40,output/'preview-budget.png'))
         assert w.parsed.diagnostics==('Preview token budget reached; source remains editable.',)
     manifest={'schema':'mdbm-compositor-gallery/1.0',

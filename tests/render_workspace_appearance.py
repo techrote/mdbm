@@ -21,7 +21,7 @@ def main():
         workspace.apply_workspace('review')
         workspace.frame(120,40); workspace.parse_sync(workspace.preview_width)
         save_canvas(workspace.frame(120,40),output/'quiet-study-review.png')
-        workspace.save_workspace('My review desk'); workspace.choose_workspace()
+        workspace.save_workspace('Review layout'); workspace.choose_workspace()
         save_canvas(workspace.frame(120,40),output/'workspace-presets.png')
         workspace.escape(); workspace.choose_appearance()
         save_canvas(workspace.frame(80,24),output/'appearance-controls.png')

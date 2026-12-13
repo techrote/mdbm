@@ -1,7 +1,7 @@
 schema = "md-editor-theme/1.1"
 id = "restrained-monochrome"
 name = "01 · Restrained Monochrome"
-description = "Quiet drafting paper: graphite rails, micro-grid and white typography."
+description = "Grey borders, grid pattern and white text."
 seed = 31
 seed_mode = "fixed"
 fps = 12

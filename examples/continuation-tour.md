@@ -1,123 +1,84 @@
-# A short MDBM workspace tour
+# Workspace guide
 
-Open this file in MDBM, then try the reading, editing and recovery controls at
-your own pace. **F1** opens the guide and **Ctrl+P** finds commands by name.
+Press **F1** for the keyboard guide or **Ctrl+P** to search commands.
 
-## Read and move around
+## Navigation and layout
 
-Use the Contents tile to jump between the headings on this page. Click ordinary
-text in View to reveal its source in Edit. A selection you already made in Edit
-stays selected when you follow that source location.
+- Select a heading in Contents to jump to it. Click text in View to show its source in Edit.
+- Alt+1, Alt+2, Alt+3 and Alt+4 focus Filesystem, Contents, Edit and View.
+- Ctrl+T restores hidden tiles. Alt+M maximizes or restores the current tile.
+- Use Tile → Workspace presets to select Default, Writing, Reading or Review. Enter applies the selection; Escape cancels.
 
-Try narrowing the terminal. Compact layouts show one focused tile at a time;
-**Alt+1**, **Alt+2**, **Alt+3** and **Alt+4** focus Filesystem, Contents, Edit and
-View. **Ctrl+T** restores hidden tiles. **Alt+M** maximizes the current tile and
-restores the previous arrangement on the next press.
+Open the [quick start](tour.md) in a second tab. Use Ctrl+B to switch back. Each tab retains its cursor, reading position, selection and undo history.
 
-The [original tour](tour.md) opens as another document in the same workspace.
-Scroll this page, open that link, then use **Ctrl+B** to return here. Each tab
-keeps its own source position, reading position and undo history.
+## Editing and saving
 
-## Make a working copy
+Press **F4** (Save As) and save a copy as `my-notes.md` before editing the example.
 
-Use **F4** for Save As and choose a new filename inside the workspace, such as
-`my-continuation-tour.md`. Edit the copy if you want to keep this example intact.
-
-Type a short note in Edit, then try **Ctrl+Z** and **Ctrl+Y**. Double-click a
-word or drag a selection. A second document cannot reuse a drag anchor from the
-first one. Resize while the source caret is visible and continue typing.
-
-**Ctrl+F** finds literal text. **F3** and **F7** move forward and backward through
-matches; **F6** opens Replace. **Ctrl+G** accepts a line number or `line:column`.
-The command palette also offers **Search open documents** for text in every
-open tab, including unsaved drafts.
-
-Save with **Ctrl+S**. If you keep typing during a save, the submitted text is
-saved and the newer changes stay marked as unsaved. **Save all changed
-documents** is available in the File menu and command palette.
-
-## Preview a small checklist
-
-Edit the markers in the source and watch the preview:
-
-- [x] Open the guide or command palette.
-- [ ] Visit another document and return to this reading position.
-- [ ] Try a new workspace arrangement.
-  - [ ] Choose Reading, Writing or Review from the Tile menu.
-  - [ ] Cancel a preview to keep the previous arrangement.
-- [ ] Save a working copy.
-
-Tables, code and quotations can share the page:
-
-| Intent | Route |
+| Action | Key |
 | --- | --- |
-| Read with fewer controls | Tile → Choose workspace preset → Reading |
-| Compare source and preview | Tile → Choose workspace preset → Review |
-| Find any command | Ctrl+P |
-| See all open documents | Ctrl+B |
+| Find text | Ctrl+F |
+| Next / previous match | F3 / F7 |
+| Replace | F6 |
+| Go to line or line:column | Ctrl+G |
+| Undo / redo | Ctrl+Z / Ctrl+Y |
+| Save | Ctrl+S |
+
+Double-click a word to select it or drag to select a range. Use Navigate → Search open documents to search all tabs, including unsaved text. File → Save all changed documents saves them in tab order. Cancelling or failing a save stops the batch; successful earlier saves are retained.
+
+## Markdown
+
+- [x] Open the guide.
+- [ ] Make a working copy.
+  - [ ] Edit the copy.
+  - [ ] Save it.
+
+| Part | Quantity |
+| --- | ---: |
+| Bracket | 2 |
+| M3 screw | 4 |
 
 ```python
-message = "Text stays text in a Markdown preview."
-print(message)
+for part in ("bracket", "screw"):
+    print(part)
 ```
 
-> Code fences are styled source. Viewing this page does not execute them.
+> Code blocks display source code; they do not execute it.
 
-## Links and notes
+## Links and footnotes
 
-A bare URL with balanced parentheses keeps its full destination:
-https://en.wikipedia.org/wiki/Function_(mathematics).
+A URL containing parentheses: https://en.wikipedia.org/wiki/Function_(mathematics).
 
-This [linked image placeholder](https://github.com/techrote/mdbm) can also be
-written as a badge: [![MDBM repository](badge-example.svg)](https://github.com/techrote/mdbm).
-No image is downloaded. External web links ask before opening a browser.
+A [linked image placeholder](https://github.com/techrote/mdbm): [![MDBM repository](badge-example.svg)](https://github.com/techrote/mdbm). The preview does not download images.
 
-Here is a footnote reference.[^review] You can follow it to the note and return
-through its backlink. The authored heading below deliberately has a similar
-name to an internal footnote destination, so both links have somewhere to go.
+This sentence has a footnote.[^review] Follow its link and use the backlink to return.
 
 ### fn-1
 
-This is an ordinary authored heading. [This link](#fn-1) returns here.
+This heading has its own link, separate from the footnote. [Return here](#fn-1).
 
-[^review]: A note can start with a paragraph, heading, list, table or code fence.
-    The preview keeps its source location and its own navigation destination.
+[^review]: Footnotes can contain paragraphs, headings, lists, tables and code blocks.
 
-## Read a public GitHub document
+## GitHub documents
 
-Choose **File → Open GitHub Markdown URL** and enter:
+Choose File → Open GitHub Markdown URL and enter:
 
 ```text
 https://github.com/techrote/mdbm/blob/main/README.md
 ```
 
-The remote tab is labelled **READ ONLY**. Its repository folders appear in
-Filesystem, and Markdown links can open related documents inside MDBM. **F5**
-refreshes the current remote document. Available cached content can still be
-read when a refresh cannot reach GitHub.
+The tab is read-only. Browse repository folders in Filesystem, follow links to other Markdown documents, or press F5 to refresh. Available cached content can still be read when GitHub is unreachable.
 
-To work with the text locally, choose **File → Create editable local copy**.
-The copy opens as a separate unsaved tab; the remote original remains available.
-Use Save As to choose a local filename. This does not publish changes to GitHub.
+File → Create editable local copy opens a separate unsaved tab. Save As writes that copy locally, not to GitHub.
 
-## Choose a comfortable appearance
+## Appearance
 
-Open **Theme → Appearance and accessibility**. Preview high contrast, reduced
-or disabled motion, ASCII rendering and the available colour depths. Apply
-keeps the choices; Cancel restores them. The **Quiet Study** theme is a static
-option for reading and writing.
+Choose Theme → Appearance and accessibility to preview colour depth, ASCII display, high contrast, motion and spacing. Apply saves the selection; Cancel restores the previous settings. Quiet Study is a static theme.
 
-Use the small layout or appearance dialogs with the keyboard as well as the
-mouse. If a long dialog scrolls, its selected row stays reachable. The command
-palette remains an alternative route to the same workspace commands.
+## Recovery and exit
 
-## Finish the session deliberately
+On desktop, use Recovery inventory in the command palette to inspect, restore or discard saved drafts. Restore loads the text without overwriting the original file.
 
-Open **Recovery inventory** from the command palette to inspect retained drafts.
-Restore and Discard are explicit choices. A cancelled inventory read cannot
-replace a newer dialog or document choice.
+Ctrl+Q quits. If there are unsaved changes, Save writes the document, Discard leaves the existing file unchanged, and Cancel returns to the editor. If a save fails, the document remains unsaved.
 
-When you are ready to leave, press **Ctrl+Q**. Save commits changed text, Discard
-leaves the existing file bytes alone, and Cancel returns to the workspace. If a
-save encounters an error, the buffer stays unsaved so that you can choose what
-to do next.
+In the browser, Save updates the private browser copy; Download exports the file. Native recovery inventory and script commands are not available there.

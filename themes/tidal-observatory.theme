@@ -2,7 +2,7 @@
 schema = "md-editor-theme/1.1"
 id = "tidal-observatory"
 name = "Tidal Observatory"
-description = "A deep-ocean instrument desk: sea-glass text, turquoise current lines, coral buoys and measured wave motion."
+description = "Navy background, turquoise borders and moving buoys."
 seed = 7414
 seed_mode = "fixed"
 fps = 8

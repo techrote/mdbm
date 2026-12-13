@@ -1,7 +1,7 @@
 schema = "md-editor-theme/1.1"
 id = "relay-moth-swarm"
 name = "05 · Relay Moth Swarm"
-description = "Sparse animated relay-moth constellations: fluttering glyph frames, orbital drift, ribbons and pulsing signal density."
+description = "Animated moth glyphs, orbital paths and signal points."
 seed = 5514
 seed_mode = "session"
 fps = 12

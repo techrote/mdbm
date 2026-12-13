@@ -3,7 +3,7 @@
 schema = "md-editor-theme/1.1"
 id = "obsidian-reliquary"
 name = "Obsidian Reliquary"
-description = "A carved obsidian shrine: pointed vaults, receding archivolts, fluted pilasters and an engraved VOID seal."
+description = "Static ASCII arches, columns and VOID lettering."
 seed = 24119
 seed_mode = "fixed"
 fps = 6

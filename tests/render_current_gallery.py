@@ -6,9 +6,9 @@ import mdbm as m
 from PIL import Image, ImageDraw, ImageFont
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'docs/screenshots/current'
-SOURCE='''# Workshop notebook
+SOURCE='''# Assembly notebook
 
-Measurements and assembly notes for the guide bracket.
+Guide bracket measurements.
 
 ## Bench notes
 
@@ -23,11 +23,11 @@ Measurements and assembly notes for the guide bracket.
 
 ## Reading notes
 
-The source and rendered page stay together. A note can point elsewhere.[^fit]
+Check the clearance before assembly.[^fit]
 
 ### Links
 
-[Next document](notes.md) · [Return to top](#workshop-notebook)
+[Next document](notes.md) · [Return to top](#assembly-notebook)
 
 [^fit]: Leave enough clearance to remove the part without force.
 
@@ -102,7 +102,7 @@ def main():
         base=Path(tmp); w=workspace(base/'desk'); w.open_path('notes.md'); w.activate_document(w.documents[0].id)
         for preset in ('default','writing','reading','review'):
             w.apply_workspace(preset); shot(w,'layout-'+preset,preset.title()+' workspace')
-        w.set_theme('polar-blueprint'); shot(w,'hero','Reading and editing together',112,42); w.set_theme('quiet-study'); w.save_workspace('Workshop review'); w.choose_workspace(); shot(w,'workspace-presets','Built-in and saved workspace presets'); w.escape()
+        w.set_theme('polar-blueprint'); shot(w,'hero','Source and preview',112,42); w.set_theme('quiet-study'); w.save_workspace('Assembly review'); w.choose_workspace(); shot(w,'workspace-presets','Workspace presets'); w.escape()
         w.toggle_maximize(m.Tile.VIEW); shot(w,'maximize-view','Maximized preview'); w.toggle_maximize()
         w.doc.move_to(w.doc.text.index('Record the measurements')); w.doc.move_to(w.doc.cursor+len('Record the measurements'),True); shot(w,'source-selection','Source selection in the Review workspace'); w.doc.anchor=None; w.choose_document(); shot(w,'document-switcher','Switch among open tabs'); w.escape()
         w.search_documents('measurements'); shot(w,'search-open-documents','Search across open documents'); w.escape()
@@ -122,7 +122,7 @@ def main():
         w.set_theme('neon-circuitry'); w.dispatch('theme.immersive')
         for _ in range(4):
             w.dispatch('theme.motion'); shot(w,'motion-'+w.config.motion,'Motion intensity '+w.config.motion)
-        shot(w,'decorative-theme','Decorative theme with behind-content art'); w.dispatch('theme.immersive'); w.set_theme('quiet-study')
+        shot(w,'decorative-theme','Immersive mode'); w.dispatch('theme.immersive'); w.set_theme('quiet-study')
         for _ in range(3):
             w.dispatch('theme.spacing'); shot(w,'spacing-'+str(w.config.get('artspace','outer')[0]),'Outer spacing: '+str(w.config.get('artspace','outer')[0])+' cells')
         w.dispatch('navigate.contents_filter'); w.overlays[-1].editor.insert('Reading'); w.overlay_accept(); shot(w,'contents-filter','Filter the document outline'); w.filter_contents('')

@@ -1,8 +1,7 @@
 # Theme catalogue
 
-This collection adds 22 themes to MDBM's six original file-based themes. All
-appear in the existing theme picker; `minimal` remains the embedded recovery
-theme. Theme files are data and cannot run code or operate the workspace.
+MDBM includes 28 theme files and the built-in `minimal` fallback. Select a
+theme from the Theme menu. Themes contain data, not executable code.
 
 Launch an ID from this catalogue with:
 
@@ -10,23 +9,21 @@ Launch an ID from this catalogue with:
 python mdbm.py --theme intaglio-bronze examples/solid-relief-showcase.md
 ```
 
-## Quiet Study: focused reading and writing
+## Quiet Study
 
-[quiet-study](../themes/quiet-study.theme) pairs charcoal surfaces with warm
-light text, sage borders and a restrained fitted frame. It is static and
-reduces its ornamental margin in narrow, ASCII, monochrome and high-contrast
-contexts. Host-owned focus, selection and controls remain protected.
+[quiet-study](../themes/quiet-study.theme) uses a charcoal background, off-white text and sage borders. The theme is
+static. Decoration is reduced in narrow, ASCII, monochrome and high-contrast
+layouts.
 
 Use it with the Writing, Reading or Review workspace presets; see
 [the workspace and appearance guide](MDBM_TUI_UX_SPEC.md).
 
 ![Quiet Study in the Review workspace](screenshots/workspace-appearance/quiet-study-review.png)
 
-## Sculpted environments: six connected material treatments
+## Solid relief
 
-These six use the updated renderer's geometry-fitted frames and per-cell styles.
-Update application and theme files together. Their IDs remain unchanged from the
-earlier solid-relief drafts; the repeating motif rows have been replaced.
+Six static themes with fitted frames and per-cell shading. Use the matching
+application and theme files.
 
 | ID | Environment |
 | --- | --- |
@@ -43,7 +40,7 @@ earlier solid-relief drafts; the repeating motif rows have been replaced.
 
 ![Sculpted environments](screenshots/solid-relief/comparison.png)
 
-## Sculpted ASCII studies: three static designs
+## ASCII relief
 
 | ID | Appearance |
 | --- | --- |
@@ -55,7 +52,7 @@ earlier solid-relief drafts; the repeating motif rows have been replaced.
 [Plain ASCII artwork](../examples/relief-studies.nfo) ·
 [Gallery](screenshots/relief/gallery.html)
 
-## Underground NFO: six distressed scene-art designs
+## NFO designs
 
 | ID | Appearance |
 | --- | --- |
@@ -68,7 +65,7 @@ earlier solid-relief drafts; the repeating motif rows have been replaced.
 
 [Guide](../examples/nfo-theme-showcase.md) · [Gallery](screenshots/nfo/gallery.html)
 
-## Appearance collection: six reading palettes
+## Colour palettes
 
 | ID | Appearance |
 | --- | --- |
@@ -84,6 +81,7 @@ earlier solid-relief drafts; the repeating motif rows have been replaced.
 
 ## Original themes
 
-The existing `restrained-monochrome`, `neon-circuitry`, `dense-glitch-mosaic`,
-`maintenance-ecosystem`, `relay-moth-swarm` and `diagnostic-aurora` themes remain
-available. Their golden baselines have not been regenerated for this collection.
+`restrained-monochrome`, `neon-circuitry`, `dense-glitch-mosaic`,
+`maintenance-ecosystem`, `relay-moth-swarm` and `diagnostic-aurora`.
+
+[Static gallery](screenshots/gallery.html) · [Animated gallery](screenshots/animated/gallery.html)
