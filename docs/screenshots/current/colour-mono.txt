@@ -1,0 +1,36 @@
+ MDBM  File  Edit  Tile  Navigate  Theme  Scripts  Help                                                            [+T] 
+[notebook.md x] notes.md x                                                                                              
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+    ┌ Contents ─────[T][M][x]┐ | ┌ View ──────────────────────────────────────────────────────────────────[S][M][x]┐    
+    │                        │ | │                                                                                 │    
+    │ - Workshop notebook    │ | │ Workshop notebook                                                               │    
+    │   - Bench notes        │ | │                                                                                 │    
+    │   - Reading notes      │ | │ Measurements and assembly notes for the guide bracket.                          │    
+    │     - Links            │ | │                                                                                 │    
+    │   - Revision           │ | │ Bench notes                                                                     │    
+    │                        │ | │ • [x]  Record the measurements.                                                 │    
+    │                        │ | │ • [ ]  Check the fit.                                                           │    
+    │                        │ | │ • [ ]  Keep the original drawing.                                               │    
+    │                        │ | │                                                                                 │    
+    │                        │ | └─────────────────────────────────────────────────────────────────────────────────┘    
+    │                        │ |                                                                                        
+    │                        │ | -----------------------------------------------------------------------------------    
+    │                        │ |                                                                                        
+    │                        │ | ┌ Edit ──────────────────────────────────────────────────────────────────[S][M][x]┐    
+    │                        │ | │                                                                                 │    
+    │                        │ | │   1 # Workshop notebook                                                         │    
+    │                        │ | │   2                                                                             │    
+    │                        │ | │   3 Measurements and assembly notes for the guide bracket.                      │    
+    │                        │ | │   4                                                                             │    
+    │                        │ | │   5 ## Bench notes                                                              │    
+    │                        │ | │   6                                                                             │    
+    │                        │ | │                                                                                 │    
+    └────────────────────────┘ | └─────────────────────────────────────────────────────────────────────────────────┘    
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+ Colour depth: mono                                                                              = notebook.md 1:1 EDIT 
