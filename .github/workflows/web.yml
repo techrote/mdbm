@@ -1,0 +1,35 @@
+name: Browser workspace
+on:
+  push:
+    branches: [main, "web/**"]
+    paths: ['web/**', 'tools/stage_web.py', 'tests/browser_smoke.py', 'mdbm.py', 'mdbm.conf', 'themes/**', '.github/workflows/web.yml']
+  pull_request:
+    paths: ['web/**', 'tools/stage_web.py', 'tests/browser_smoke.py', 'mdbm.py', 'mdbm.conf', 'themes/**', '.github/workflows/web.yml']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright
+      - run: python -m playwright install chromium
+      - run: python tools/stage_web.py
+      - run: python tests/browser_smoke.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: mdbm-web
+          path: dist/web
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: browser-screenshot
+          path: dist/browser-workspace.png
+          if-no-files-found: ignore
