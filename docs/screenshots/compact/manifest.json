@@ -1,0 +1,4622 @@
+{
+  "runtime_sha256": "b270199ed83e675b7ac96c82e6e9b964c7a1189b0129da742cab575f5905cd90",
+  "renderer_sha256": "341335518c7227cb69ed76e2b11becb26eb5c68bddbd2ae462c6b39821b596e4",
+  "image_renderer_sha256": "4e6b2efae50050543c47f6a93785274bae009b631284db6864f66e0e40f6bef6",
+  "sample_sha256": "4fb29526fbd657c966cbfa6aecc1e90ed10174447474f0c3810838a47a23a7f0",
+  "profiles": {
+    "minimal": "2e811ea08f6d2579994e659583ac26fe79b96f90888bc1cf56ddfa44dd01597e",
+    "tight": "edc518eb47cec07058f13f2138dc19e2cb2068e73a5b728706fafd5b27c11431"
+  },
+  "scenes": [
+    {
+      "file": "minimal-acid-overdrive.png",
+      "text": "minimal-acid-overdrive.txt",
+      "caption": "Acid Overdrive",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "acid-overdrive",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#e0e9cf",
+          "bg": "#10150b"
+        },
+        "text": {
+          "fg": "#e0e9cf",
+          "bg": "#10150b"
+        },
+        "heading": {
+          "fg": "#c7ed62",
+          "bg": "#10150b"
+        },
+        "code": {
+          "fg": "#e5d582",
+          "bg": "#10150b"
+        },
+        "link": {
+          "fg": "#8cd3b5",
+          "bg": "#10150b"
+        },
+        "quote": {
+          "fg": "#e8ac55",
+          "bg": "#10150b"
+        },
+        "border": {
+          "fg": "#5b6d37",
+          "bg": "#10150b"
+        }
+      },
+      "sha256": "44209fa0a5cd290974a7ba877fea7ef7871a3b3c08e4dbc98f1439130bb936c0",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-botanical-ledger.png",
+      "text": "minimal-botanical-ledger.txt",
+      "caption": "Botanical Ledger",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "botanical-ledger",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#253b30",
+          "bg": "#f2eddf"
+        },
+        "text": {
+          "fg": "#253b30",
+          "bg": "#f2eddf"
+        },
+        "heading": {
+          "fg": "#285d42",
+          "bg": "#f2eddf"
+        },
+        "code": {
+          "fg": "#76512f",
+          "bg": "#f2eddf"
+        },
+        "link": {
+          "fg": "#285f70",
+          "bg": "#f2eddf"
+        },
+        "quote": {
+          "fg": "#744c5a",
+          "bg": "#f2eddf"
+        },
+        "border": {
+          "fg": "#8a9c7d",
+          "bg": "#f2eddf"
+        }
+      },
+      "sha256": "3dd652e05269f191f8f08c82047c9a14e5ba444b6e655f9b99c6cc3f15b6c82f",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-cinder-relic.png",
+      "text": "minimal-cinder-relic.txt",
+      "caption": "Cinder Relic",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "cinder-relic",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#eedbd0",
+          "bg": "#1a0d0c"
+        },
+        "text": {
+          "fg": "#eedbd0",
+          "bg": "#1a0d0c"
+        },
+        "heading": {
+          "fg": "#e89065",
+          "bg": "#1a0d0c"
+        },
+        "code": {
+          "fg": "#e4bd79",
+          "bg": "#1a0d0c"
+        },
+        "link": {
+          "fg": "#b8c899",
+          "bg": "#1a0d0c"
+        },
+        "quote": {
+          "fg": "#cb6962",
+          "bg": "#1a0d0c"
+        },
+        "border": {
+          "fg": "#805043",
+          "bg": "#1a0d0c"
+        }
+      },
+      "sha256": "ebae15cc9049035b55f4a66fddf0e600049398a36b7c8551ed94f9469713565b",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-cryo-vault.png",
+      "text": "minimal-cryo-vault.txt",
+      "caption": "Cryo Vault",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "cryo-vault",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#dceaf2",
+          "bg": "#0c1420"
+        },
+        "text": {
+          "fg": "#dceaf2",
+          "bg": "#0c1420"
+        },
+        "heading": {
+          "fg": "#88d9f5",
+          "bg": "#0c1420"
+        },
+        "code": {
+          "fg": "#d4bbf0",
+          "bg": "#0c1420"
+        },
+        "link": {
+          "fg": "#a4e3dc",
+          "bg": "#0c1420"
+        },
+        "quote": {
+          "fg": "#799fe7",
+          "bg": "#0c1420"
+        },
+        "border": {
+          "fg": "#456887",
+          "bg": "#0c1420"
+        }
+      },
+      "sha256": "17c3577c6ce92c860f3ad71f71b8a4b5623d1f700308148ef7c5ce943bf0760b",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-dense-glitch-mosaic.png",
+      "text": "minimal-dense-glitch-mosaic.txt",
+      "caption": "03 \u00b7 Dense Glitch Mosaic",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "dense-glitch-mosaic",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#e6e0f2",
+          "bg": "#101021"
+        },
+        "text": {
+          "fg": "#e6e0f2",
+          "bg": "#101021"
+        },
+        "heading": {
+          "fg": "#a4dacf",
+          "bg": "#101021"
+        },
+        "code": {
+          "fg": "#a3dede",
+          "bg": "#101021"
+        },
+        "link": {
+          "fg": "#9be7e2",
+          "bg": "#101021"
+        },
+        "quote": {
+          "fg": "#9991b0",
+          "bg": "#101021"
+        },
+        "border": {
+          "fg": "#60548c",
+          "bg": "#101021"
+        }
+      },
+      "sha256": "31fbaae3d1cfbe1b3574e34aa588b16315c1f626e55c87f5ace371d44104d24c",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-desert-cartography.png",
+      "text": "minimal-desert-cartography.txt",
+      "caption": "Desert Cartography",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "desert-cartography",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#493b2a",
+          "bg": "#f5e6ca"
+        },
+        "text": {
+          "fg": "#493b2a",
+          "bg": "#f5e6ca"
+        },
+        "heading": {
+          "fg": "#884722",
+          "bg": "#f5e6ca"
+        },
+        "code": {
+          "fg": "#735336",
+          "bg": "#f5e6ca"
+        },
+        "link": {
+          "fg": "#226b6c",
+          "bg": "#f5e6ca"
+        },
+        "quote": {
+          "fg": "#785170",
+          "bg": "#f5e6ca"
+        },
+        "border": {
+          "fg": "#af8e66",
+          "bg": "#f5e6ca"
+        }
+      },
+      "sha256": "b592ae5fe542db5b6c079a72a63bd6a444470c247be0f26742d9f999bc419156",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-diagnostic-aurora.png",
+      "text": "minimal-diagnostic-aurora.txt",
+      "caption": "06 \u00b7 Diagnostic Aurora",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "diagnostic-aurora",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#d9e4ed",
+          "bg": "#080b14"
+        },
+        "text": {
+          "fg": "#d9e4ed",
+          "bg": "#080b14"
+        },
+        "heading": {
+          "fg": "#a4dacf",
+          "bg": "#080b14"
+        },
+        "code": {
+          "fg": "#e0c185",
+          "bg": "#080b14"
+        },
+        "link": {
+          "fg": "#78c9ee",
+          "bg": "#080b14"
+        },
+        "quote": {
+          "fg": "#6c7180",
+          "bg": "#080b14"
+        },
+        "border": {
+          "fg": "#303b55",
+          "bg": "#080b14"
+        }
+      },
+      "sha256": "83ce7f0a3f6a3772b66edd308891d96271b3e8e882b79594a109b75448758aef",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-ember-foundry.png",
+      "text": "minimal-ember-foundry.txt",
+      "caption": "Ember Foundry",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "ember-foundry",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#f3e5d3",
+          "bg": "#211915"
+        },
+        "text": {
+          "fg": "#f3e5d3",
+          "bg": "#211915"
+        },
+        "heading": {
+          "fg": "#ffbd78",
+          "bg": "#211915"
+        },
+        "code": {
+          "fg": "#eed49b",
+          "bg": "#211915"
+        },
+        "link": {
+          "fg": "#9ed3ce",
+          "bg": "#211915"
+        },
+        "quote": {
+          "fg": "#eaa18d",
+          "bg": "#211915"
+        },
+        "border": {
+          "fg": "#75513c",
+          "bg": "#211915"
+        }
+      },
+      "sha256": "ab8c0fc91763d91ec6bd00e17d090cbff2f8e3c6680e0fc7c25314b97ce10292",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-glacier-monolith.png",
+      "text": "minimal-glacier-monolith.txt",
+      "caption": "Glacier Monolith",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "glacier-monolith",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#dceaf2",
+          "bg": "#0c1420"
+        },
+        "text": {
+          "fg": "#dceaf2",
+          "bg": "#0c1420"
+        },
+        "heading": {
+          "fg": "#88d9f5",
+          "bg": "#0c1420"
+        },
+        "code": {
+          "fg": "#d4bbf0",
+          "bg": "#0c1420"
+        },
+        "link": {
+          "fg": "#a4e3dc",
+          "bg": "#0c1420"
+        },
+        "quote": {
+          "fg": "#799fe7",
+          "bg": "#0c1420"
+        },
+        "border": {
+          "fg": "#456887",
+          "bg": "#0c1420"
+        }
+      },
+      "sha256": "17c3577c6ce92c860f3ad71f71b8a4b5623d1f700308148ef7c5ce943bf0760b",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-intaglio-bronze.png",
+      "text": "minimal-intaglio-bronze.txt",
+      "caption": "Intaglio / Bronze Housing",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "intaglio-bronze",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#eddfca",
+          "bg": "#080705"
+        },
+        "text": {
+          "fg": "#eddfca",
+          "bg": "#080705"
+        },
+        "heading": {
+          "fg": "#efb26f",
+          "bg": "#080705"
+        },
+        "code": {
+          "fg": "#efb26f",
+          "bg": "#080705"
+        },
+        "link": {
+          "fg": "#a9cdbb",
+          "bg": "#080705"
+        },
+        "quote": {
+          "fg": "#c87957",
+          "bg": "#080705"
+        },
+        "border": {
+          "fg": "#683e25",
+          "bg": "#080705"
+        }
+      },
+      "sha256": "35bbe8883e1a4ae78f757e27a6b54db8b99ae3c4abef5da447f00e22fe392ee5",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-intaglio-gunmetal.png",
+      "text": "minimal-intaglio-gunmetal.txt",
+      "caption": "Intaglio / Gunmetal Diepress",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "intaglio-gunmetal",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#dee8ed",
+          "bg": "#05080c"
+        },
+        "text": {
+          "fg": "#dee8ed",
+          "bg": "#05080c"
+        },
+        "heading": {
+          "fg": "#c5d7e4",
+          "bg": "#05080c"
+        },
+        "code": {
+          "fg": "#c5d7e4",
+          "bg": "#05080c"
+        },
+        "link": {
+          "fg": "#b2d4c0",
+          "bg": "#05080c"
+        },
+        "quote": {
+          "fg": "#c87957",
+          "bg": "#05080c"
+        },
+        "border": {
+          "fg": "#465462",
+          "bg": "#05080c"
+        }
+      },
+      "sha256": "7de02dc8116a2da7bf0fd9ae6201e462103424dcdd78e8fa08c8994143318c62",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-iron-intaglio.png",
+      "text": "minimal-iron-intaglio.txt",
+      "caption": "Iron Intaglio",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "iron-intaglio",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#e9d9c6",
+          "bg": "#15100e"
+        },
+        "text": {
+          "fg": "#e9d9c6",
+          "bg": "#15100e"
+        },
+        "heading": {
+          "fg": "#f2a45d",
+          "bg": "#15100e"
+        },
+        "code": {
+          "fg": "#dfc591",
+          "bg": "#15100e"
+        },
+        "link": {
+          "fg": "#9ac1b2",
+          "bg": "#15100e"
+        },
+        "quote": {
+          "fg": "#c87957",
+          "bg": "#15100e"
+        },
+        "border": {
+          "fg": "#77503b",
+          "bg": "#15100e"
+        }
+      },
+      "sha256": "e18c8470379da9a5ba9eb43d74d66568efb67d61198a57e0c9e1d5d7229d908f",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-maintenance-ecosystem.png",
+      "text": "minimal-maintenance-ecosystem.txt",
+      "caption": "04 \u00b7 Maintenance Ecosystem",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "maintenance-ecosystem",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#d7e1df",
+          "bg": "#071017"
+        },
+        "text": {
+          "fg": "#d7e1df",
+          "bg": "#071017"
+        },
+        "heading": {
+          "fg": "#a4dacf",
+          "bg": "#071017"
+        },
+        "code": {
+          "fg": "#d9bd82",
+          "bg": "#071017"
+        },
+        "link": {
+          "fg": "#82c7e8",
+          "bg": "#071017"
+        },
+        "quote": {
+          "fg": "#718184",
+          "bg": "#071017"
+        },
+        "border": {
+          "fg": "#34484b",
+          "bg": "#071017"
+        }
+      },
+      "sha256": "d40f64a7bccce817bdf16c9d01700f7249c9ae19a43cab0b40475c1b8e8ba99d",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-minimal.png",
+      "text": "minimal-minimal.txt",
+      "caption": "Minimal / safe",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "minimal",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#d8e3ec",
+          "bg": "#10151e"
+        },
+        "text": {
+          "fg": "#d8e3ec",
+          "bg": "#10151e"
+        },
+        "heading": {
+          "fg": "#a4dacf",
+          "bg": "#10151e"
+        },
+        "code": {
+          "fg": "#dbbd8a",
+          "bg": "#10151e"
+        },
+        "link": {
+          "fg": "#82bef7",
+          "bg": "#10151e"
+        },
+        "quote": {
+          "fg": "#718299",
+          "bg": "#10151e"
+        },
+        "border": {
+          "fg": "#466374",
+          "bg": "#10151e"
+        }
+      },
+      "sha256": "cf393d734a2426901634437a5445bda4937b32d55ba9039355634d67a7b915b3",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-monolith-aurora.png",
+      "text": "minimal-monolith-aurora.txt",
+      "caption": "Monolith / Aurora Grotto",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "monolith-aurora",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#dceee8",
+          "bg": "#040d12"
+        },
+        "text": {
+          "fg": "#dceee8",
+          "bg": "#040d12"
+        },
+        "heading": {
+          "fg": "#a0ecd0",
+          "bg": "#040d12"
+        },
+        "code": {
+          "fg": "#a0ecd0",
+          "bg": "#040d12"
+        },
+        "link": {
+          "fg": "#b9c9ef",
+          "bg": "#040d12"
+        },
+        "quote": {
+          "fg": "#799fe7",
+          "bg": "#040d12"
+        },
+        "border": {
+          "fg": "#2e675e",
+          "bg": "#040d12"
+        }
+      },
+      "sha256": "0d349a34af214a30f160c7fd8861c97f66db8c81f8589671e29fcfb64f0a9247",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-monolith-glacial.png",
+      "text": "minimal-monolith-glacial.txt",
+      "caption": "Monolith / Glacial Chamber",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "monolith-glacial",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#dcecf2",
+          "bg": "#040b16"
+        },
+        "text": {
+          "fg": "#dcecf2",
+          "bg": "#040b16"
+        },
+        "heading": {
+          "fg": "#a2e6fa",
+          "bg": "#040b16"
+        },
+        "code": {
+          "fg": "#a2e6fa",
+          "bg": "#040b16"
+        },
+        "link": {
+          "fg": "#c9c0ee",
+          "bg": "#040b16"
+        },
+        "quote": {
+          "fg": "#799fe7",
+          "bg": "#040b16"
+        },
+        "border": {
+          "fg": "#2b5972",
+          "bg": "#040b16"
+        }
+      },
+      "sha256": "ed360b2deeaf553583a9bf5f5f6abd9aea2a20fc3d82e439b66a22089c194b12",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-neon-circuitry.png",
+      "text": "minimal-neon-circuitry.txt",
+      "caption": "02 \u00b7 Neon Circuitry",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "neon-circuitry",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#d8e9f2",
+          "bg": "#091322"
+        },
+        "text": {
+          "fg": "#d8e9f2",
+          "bg": "#091322"
+        },
+        "heading": {
+          "fg": "#a4dacf",
+          "bg": "#091322"
+        },
+        "code": {
+          "fg": "#a7caff",
+          "bg": "#091322"
+        },
+        "link": {
+          "fg": "#74e8ef",
+          "bg": "#091322"
+        },
+        "quote": {
+          "fg": "#7392a4",
+          "bg": "#091322"
+        },
+        "border": {
+          "fg": "#1e6879",
+          "bg": "#091322"
+        }
+      },
+      "sha256": "11d9bda0b5f4796857ef9afb6bd6dd30fb0b544047e8b8b78bc60ba68c088f32",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-obsidian-reliquary.png",
+      "text": "minimal-obsidian-reliquary.txt",
+      "caption": "Obsidian Reliquary",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "obsidian-reliquary",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#e4dcef",
+          "bg": "#100d19"
+        },
+        "text": {
+          "fg": "#e4dcef",
+          "bg": "#100d19"
+        },
+        "heading": {
+          "fg": "#c0a0f0",
+          "bg": "#100d19"
+        },
+        "code": {
+          "fg": "#e2bd8a",
+          "bg": "#100d19"
+        },
+        "link": {
+          "fg": "#a6cbdc",
+          "bg": "#100d19"
+        },
+        "quote": {
+          "fg": "#c481b3",
+          "bg": "#100d19"
+        },
+        "border": {
+          "fg": "#625276",
+          "bg": "#100d19"
+        }
+      },
+      "sha256": "4bc6b89a997eef354bdd8ff54c7efd5e5d73c1ecfc6bdabc1db854df7dd10a66",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-polar-blueprint.png",
+      "text": "minimal-polar-blueprint.txt",
+      "caption": "Polar Blueprint",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "polar-blueprint",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#213a51",
+          "bg": "#edf4f8"
+        },
+        "text": {
+          "fg": "#213a51",
+          "bg": "#edf4f8"
+        },
+        "heading": {
+          "fg": "#1e568e",
+          "bg": "#edf4f8"
+        },
+        "code": {
+          "fg": "#644c86",
+          "bg": "#edf4f8"
+        },
+        "link": {
+          "fg": "#135f7a",
+          "bg": "#edf4f8"
+        },
+        "quote": {
+          "fg": "#316e73",
+          "bg": "#edf4f8"
+        },
+        "border": {
+          "fg": "#8da7ba",
+          "bg": "#edf4f8"
+        }
+      },
+      "sha256": "154b343c8e568368f94700ced05f93102fd42b4b24b76f041451060b36beec1c",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-quiet-study.png",
+      "text": "minimal-quiet-study.txt",
+      "caption": "Quiet Study",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#e3e7df",
+          "bg": "#171d21"
+        },
+        "text": {
+          "fg": "#e3e7df",
+          "bg": "#171d21"
+        },
+        "heading": {
+          "fg": "#d4dfcb",
+          "bg": "#171d21"
+        },
+        "code": {
+          "fg": "#dfc3a4",
+          "bg": "#171d21"
+        },
+        "link": {
+          "fg": "#a5cce2",
+          "bg": "#171d21"
+        },
+        "quote": {
+          "fg": "#9aa8a3",
+          "bg": "#171d21"
+        },
+        "border": {
+          "fg": "#657b75",
+          "bg": "#171d21"
+        }
+      },
+      "sha256": "017bf0021ffb67cf2910d2e7a193aa9cee4ff4a903cba5ebe4d1e69a43b10960",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-relay-moth-swarm.png",
+      "text": "minimal-relay-moth-swarm.txt",
+      "caption": "05 \u00b7 Relay Moth Swarm",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "relay-moth-swarm",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#e9e5cf",
+          "bg": "#0e111a"
+        },
+        "text": {
+          "fg": "#e9e5cf",
+          "bg": "#0e111a"
+        },
+        "heading": {
+          "fg": "#a4dacf",
+          "bg": "#0e111a"
+        },
+        "code": {
+          "fg": "#b9d6c2",
+          "bg": "#0e111a"
+        },
+        "link": {
+          "fg": "#93c9d3",
+          "bg": "#0e111a"
+        },
+        "quote": {
+          "fg": "#857f77",
+          "bg": "#0e111a"
+        },
+        "border": {
+          "fg": "#514b5f",
+          "bg": "#0e111a"
+        }
+      },
+      "sha256": "3b51da5c6612a3c6c47cc24c087c467ac626f93cc192589b4ed8fdba5a102615",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-reliquary-amethyst.png",
+      "text": "minimal-reliquary-amethyst.txt",
+      "caption": "Reliquary / Amethyst Vault",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "reliquary-amethyst",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#e9dfef",
+          "bg": "#09060e"
+        },
+        "text": {
+          "fg": "#e9dfef",
+          "bg": "#09060e"
+        },
+        "heading": {
+          "fg": "#d0a4ed",
+          "bg": "#09060e"
+        },
+        "code": {
+          "fg": "#d0a4ed",
+          "bg": "#09060e"
+        },
+        "link": {
+          "fg": "#a9cddd",
+          "bg": "#09060e"
+        },
+        "quote": {
+          "fg": "#c481b3",
+          "bg": "#09060e"
+        },
+        "border": {
+          "fg": "#513762",
+          "bg": "#09060e"
+        }
+      },
+      "sha256": "fe48d31e60e31775386d72f046db181a1ce5e8f7d27f651715e79dd2f48b1850",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-reliquary-basalt.png",
+      "text": "minimal-reliquary-basalt.txt",
+      "caption": "Reliquary / Basalt Crypt",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "reliquary-basalt",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#e3dfd2",
+          "bg": "#080909"
+        },
+        "text": {
+          "fg": "#e3dfd2",
+          "bg": "#080909"
+        },
+        "heading": {
+          "fg": "#d1bea0",
+          "bg": "#080909"
+        },
+        "code": {
+          "fg": "#d1bea0",
+          "bg": "#080909"
+        },
+        "link": {
+          "fg": "#a7c4bf",
+          "bg": "#080909"
+        },
+        "quote": {
+          "fg": "#c481b3",
+          "bg": "#080909"
+        },
+        "border": {
+          "fg": "#514f48",
+          "bg": "#080909"
+        }
+      },
+      "sha256": "2b5b834e209988926d2784c5260067a67b64a676df8be28938fb62a3f261070e",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-restrained-monochrome.png",
+      "text": "minimal-restrained-monochrome.txt",
+      "caption": "01 \u00b7 Restrained Monochrome",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "restrained-monochrome",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#e2e5e7",
+          "bg": "#101213"
+        },
+        "text": {
+          "fg": "#e2e5e7",
+          "bg": "#101213"
+        },
+        "heading": {
+          "fg": "#a4dacf",
+          "bg": "#101213"
+        },
+        "code": {
+          "fg": "#ccd4d8",
+          "bg": "#101213"
+        },
+        "link": {
+          "fg": "#ffffff",
+          "bg": "#101213"
+        },
+        "quote": {
+          "fg": "#838b90",
+          "bg": "#101213"
+        },
+        "border": {
+          "fg": "#737f86",
+          "bg": "#101213"
+        }
+      },
+      "sha256": "2547f8751fc88e921d4fbcd67f84c80c459383a8b4500505f0ea7d19e965535d",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-rust-bastion.png",
+      "text": "minimal-rust-bastion.txt",
+      "caption": "Rust Bastion",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "rust-bastion",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#e9d9c6",
+          "bg": "#15100e"
+        },
+        "text": {
+          "fg": "#e9d9c6",
+          "bg": "#15100e"
+        },
+        "heading": {
+          "fg": "#f2a45d",
+          "bg": "#15100e"
+        },
+        "code": {
+          "fg": "#dfc591",
+          "bg": "#15100e"
+        },
+        "link": {
+          "fg": "#9ac1b2",
+          "bg": "#15100e"
+        },
+        "quote": {
+          "fg": "#c87957",
+          "bg": "#15100e"
+        },
+        "border": {
+          "fg": "#77503b",
+          "bg": "#15100e"
+        }
+      },
+      "sha256": "e18c8470379da9a5ba9eb43d74d66568efb67d61198a57e0c9e1d5d7229d908f",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-static-revenant.png",
+      "text": "minimal-static-revenant.txt",
+      "caption": "Static Revenant",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "static-revenant",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#e2e4e9",
+          "bg": "#101115"
+        },
+        "text": {
+          "fg": "#e2e4e9",
+          "bg": "#101115"
+        },
+        "heading": {
+          "fg": "#d7dce8",
+          "bg": "#101115"
+        },
+        "code": {
+          "fg": "#c6bae3",
+          "bg": "#101115"
+        },
+        "link": {
+          "fg": "#8dc8d7",
+          "bg": "#101115"
+        },
+        "quote": {
+          "fg": "#e393c2",
+          "bg": "#101115"
+        },
+        "border": {
+          "fg": "#626674",
+          "bg": "#101115"
+        }
+      },
+      "sha256": "f44f16d94f0019c17926d000798fb9e1ebaf9b3c9cf8e085c72c092a72f5bbcb",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-tidal-observatory.png",
+      "text": "minimal-tidal-observatory.txt",
+      "caption": "Tidal Observatory",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "tidal-observatory",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#d7ecec",
+          "bg": "#081c29"
+        },
+        "text": {
+          "fg": "#d7ecec",
+          "bg": "#081c29"
+        },
+        "heading": {
+          "fg": "#77e3d4",
+          "bg": "#081c29"
+        },
+        "code": {
+          "fg": "#e9c48b",
+          "bg": "#081c29"
+        },
+        "link": {
+          "fg": "#84cfff",
+          "bg": "#081c29"
+        },
+        "quote": {
+          "fg": "#f0a59b",
+          "bg": "#081c29"
+        },
+        "border": {
+          "fg": "#365c70",
+          "bg": "#081c29"
+        }
+      },
+      "sha256": "c67468acdb8f3c29f07204fee617169f3cb2f68c694e75f4e596226317a84bb5",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-velvet-nocturne.png",
+      "text": "minimal-velvet-nocturne.txt",
+      "caption": "Velvet Nocturne",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "velvet-nocturne",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#ede2f1",
+          "bg": "#201729"
+        },
+        "text": {
+          "fg": "#ede2f1",
+          "bg": "#201729"
+        },
+        "heading": {
+          "fg": "#ebc781",
+          "bg": "#201729"
+        },
+        "code": {
+          "fg": "#c3b8f0",
+          "bg": "#201729"
+        },
+        "link": {
+          "fg": "#c6b3ff",
+          "bg": "#201729"
+        },
+        "quote": {
+          "fg": "#eca6bb",
+          "bg": "#201729"
+        },
+        "border": {
+          "fg": "#70587f",
+          "bg": "#201729"
+        }
+      },
+      "sha256": "10352f8553c3e18b071e82e940ca9303adebf18e471dfa72237b253aeff7122a",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-void-cathedral.png",
+      "text": "minimal-void-cathedral.txt",
+      "caption": "Void Cathedral",
+      "profile": "minimal",
+      "layout": "review",
+      "theme": "void-cathedral",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          27,
+          39
+        ],
+        "view": [
+          31,
+          3,
+          88,
+          20
+        ],
+        "edit": [
+          31,
+          26,
+          88,
+          16
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#e4dcef",
+          "bg": "#100d19"
+        },
+        "text": {
+          "fg": "#e4dcef",
+          "bg": "#100d19"
+        },
+        "heading": {
+          "fg": "#c0a0f0",
+          "bg": "#100d19"
+        },
+        "code": {
+          "fg": "#e2bd8a",
+          "bg": "#100d19"
+        },
+        "link": {
+          "fg": "#a6cbdc",
+          "bg": "#100d19"
+        },
+        "quote": {
+          "fg": "#c481b3",
+          "bg": "#100d19"
+        },
+        "border": {
+          "fg": "#625276",
+          "bg": "#100d19"
+        }
+      },
+      "sha256": "4bc6b89a997eef354bdd8ff54c7efd5e5d73c1ecfc6bdabc1db854df7dd10a66",
+      "text_sha256": "8fe635985a800f1d61f5f15e6013b5417257e9a20f1ddeaefc4720f60a4a3375"
+    },
+    {
+      "file": "minimal-writing.png",
+      "text": "minimal-writing.txt",
+      "caption": "Writing with zero extra padding",
+      "profile": "minimal",
+      "layout": "writing",
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "edit": [
+          1,
+          3,
+          118,
+          39
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#e3e7df",
+          "bg": "#171d21"
+        },
+        "text": {
+          "fg": "#e3e7df",
+          "bg": "#171d21"
+        },
+        "heading": {
+          "fg": "#d4dfcb",
+          "bg": "#171d21"
+        },
+        "code": {
+          "fg": "#dfc3a4",
+          "bg": "#171d21"
+        },
+        "link": {
+          "fg": "#a5cce2",
+          "bg": "#171d21"
+        },
+        "quote": {
+          "fg": "#9aa8a3",
+          "bg": "#171d21"
+        },
+        "border": {
+          "fg": "#657b75",
+          "bg": "#171d21"
+        }
+      },
+      "sha256": "5fee0a4035685914afe40d73d8ad1a0937547960f146dcf08b0983ff40f096bf",
+      "text_sha256": "ae1bf4204efd593df93ab3867e26be7db6346616f8a50d594c9e02f3575c8fa2"
+    },
+    {
+      "file": "minimal-default.png",
+      "text": "minimal-default.txt",
+      "caption": "Default layout with zero extra padding",
+      "profile": "minimal",
+      "layout": "default",
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "filesystem": [
+          1,
+          3,
+          34,
+          39
+        ],
+        "view": [
+          38,
+          3,
+          81,
+          18
+        ],
+        "edit": [
+          38,
+          24,
+          81,
+          18
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#e3e7df",
+          "bg": "#171d21"
+        },
+        "text": {
+          "fg": "#e3e7df",
+          "bg": "#171d21"
+        },
+        "heading": {
+          "fg": "#d4dfcb",
+          "bg": "#171d21"
+        },
+        "code": {
+          "fg": "#dfc3a4",
+          "bg": "#171d21"
+        },
+        "link": {
+          "fg": "#a5cce2",
+          "bg": "#171d21"
+        },
+        "quote": {
+          "fg": "#9aa8a3",
+          "bg": "#171d21"
+        },
+        "border": {
+          "fg": "#657b75",
+          "bg": "#171d21"
+        }
+      },
+      "sha256": "735204075deba36ffed9f23fc7d1693d3aa66c7447347d27baa2b5efc03fcde7",
+      "text_sha256": "790dfaee8083057aab306ceaca85dae19157f0e6084b9799f1f04c13a70af009"
+    },
+    {
+      "file": "minimal-narrow.png",
+      "text": "minimal-narrow.txt",
+      "caption": "Reading at 60 \u00d7 18",
+      "profile": "minimal",
+      "layout": "reading",
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        60,
+        18
+      ],
+      "margins": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "configured_artspace": {
+        "outer": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "maximum": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          1,
+          3,
+          12,
+          13
+        ],
+        "view": [
+          16,
+          3,
+          43,
+          13
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#e3e7df",
+          "bg": "#171d21"
+        },
+        "text": {
+          "fg": "#e3e7df",
+          "bg": "#171d21"
+        },
+        "heading": {
+          "fg": "#d4dfcb",
+          "bg": "#171d21"
+        },
+        "code": {
+          "fg": "#dfc3a4",
+          "bg": "#171d21"
+        },
+        "link": {
+          "fg": "#a5cce2",
+          "bg": "#171d21"
+        },
+        "quote": {
+          "fg": "#9aa8a3",
+          "bg": "#171d21"
+        },
+        "border": {
+          "fg": "#657b75",
+          "bg": "#171d21"
+        }
+      },
+      "sha256": "2ee7daa226a50c54b6200c3ee91cdb3b977f780164bd1fc7e730bf6a01bc716a",
+      "text_sha256": "7a0c5cfede516fb096bf8292c56f7588fadbc4959659fdbc1fdcc155d28a5207"
+    },
+    {
+      "file": "tight-quiet-study.png",
+      "text": "tight-quiet-study.txt",
+      "caption": "Quiet Study (one-cell margin)",
+      "profile": "tight",
+      "layout": "review",
+      "theme": "quiet-study",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "configured_artspace": {
+        "outer": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "maximum": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          2,
+          4,
+          26,
+          37
+        ],
+        "view": [
+          31,
+          4,
+          87,
+          19
+        ],
+        "edit": [
+          31,
+          26,
+          87,
+          15
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#e3e7df",
+          "bg": "#171d21"
+        },
+        "text": {
+          "fg": "#e3e7df",
+          "bg": "#171d21"
+        },
+        "heading": {
+          "fg": "#d4dfcb",
+          "bg": "#171d21"
+        },
+        "code": {
+          "fg": "#dfc3a4",
+          "bg": "#171d21"
+        },
+        "link": {
+          "fg": "#a5cce2",
+          "bg": "#171d21"
+        },
+        "quote": {
+          "fg": "#9aa8a3",
+          "bg": "#171d21"
+        },
+        "border": {
+          "fg": "#657b75",
+          "bg": "#171d21"
+        }
+      },
+      "sha256": "82006976eab78acf668c185cb20b53b30cc7eca202ae0b023f4e27666401c095",
+      "text_sha256": "2be17ff81390f143a8addbccdf2a5856e1cdbb3541c3a5ef4e234f27aacf0ce0"
+    },
+    {
+      "file": "tight-polar-blueprint.png",
+      "text": "tight-polar-blueprint.txt",
+      "caption": "Polar Blueprint (one-cell margin)",
+      "profile": "tight",
+      "layout": "review",
+      "theme": "polar-blueprint",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "configured_artspace": {
+        "outer": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "maximum": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          2,
+          4,
+          26,
+          37
+        ],
+        "view": [
+          31,
+          4,
+          87,
+          19
+        ],
+        "edit": [
+          31,
+          26,
+          87,
+          15
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#213a51",
+          "bg": "#edf4f8"
+        },
+        "text": {
+          "fg": "#213a51",
+          "bg": "#edf4f8"
+        },
+        "heading": {
+          "fg": "#1e568e",
+          "bg": "#edf4f8"
+        },
+        "code": {
+          "fg": "#644c86",
+          "bg": "#edf4f8"
+        },
+        "link": {
+          "fg": "#135f7a",
+          "bg": "#edf4f8"
+        },
+        "quote": {
+          "fg": "#316e73",
+          "bg": "#edf4f8"
+        },
+        "border": {
+          "fg": "#8da7ba",
+          "bg": "#edf4f8"
+        }
+      },
+      "sha256": "86c39e2bebb52d811267d52aae8e4e655d5ad808e19270ed05d1b9491875d4fe",
+      "text_sha256": "602574f7217e0dee64ce2691a6b1433b205e75a39719981891751d5ebd8fe7a1"
+    },
+    {
+      "file": "tight-botanical-ledger.png",
+      "text": "tight-botanical-ledger.txt",
+      "caption": "Botanical Ledger (one-cell margin)",
+      "profile": "tight",
+      "layout": "review",
+      "theme": "botanical-ledger",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "configured_artspace": {
+        "outer": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "maximum": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          2,
+          4,
+          26,
+          37
+        ],
+        "view": [
+          31,
+          4,
+          87,
+          19
+        ],
+        "edit": [
+          31,
+          26,
+          87,
+          15
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#253b30",
+          "bg": "#f2eddf"
+        },
+        "text": {
+          "fg": "#253b30",
+          "bg": "#f2eddf"
+        },
+        "heading": {
+          "fg": "#285d42",
+          "bg": "#f2eddf"
+        },
+        "code": {
+          "fg": "#76512f",
+          "bg": "#f2eddf"
+        },
+        "link": {
+          "fg": "#285f70",
+          "bg": "#f2eddf"
+        },
+        "quote": {
+          "fg": "#744c5a",
+          "bg": "#f2eddf"
+        },
+        "border": {
+          "fg": "#8a9c7d",
+          "bg": "#f2eddf"
+        }
+      },
+      "sha256": "7dea8a34aa53f10f99c782c06605bb3b8a2fd473bbb130198a5cbc1aa7f6a06b",
+      "text_sha256": "7cd27d29e14d02c8df114c32b7e727e54564a760b3e8a3cb962441890b35d3dd"
+    },
+    {
+      "file": "tight-neon-circuitry.png",
+      "text": "tight-neon-circuitry.txt",
+      "caption": "02 \u00b7 Neon Circuitry (one-cell margin)",
+      "profile": "tight",
+      "layout": "review",
+      "theme": "neon-circuitry",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "configured_artspace": {
+        "outer": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "maximum": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          2,
+          4,
+          26,
+          37
+        ],
+        "view": [
+          31,
+          4,
+          87,
+          19
+        ],
+        "edit": [
+          31,
+          26,
+          87,
+          15
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#d8e9f2",
+          "bg": "#091322"
+        },
+        "text": {
+          "fg": "#d8e9f2",
+          "bg": "#091322"
+        },
+        "heading": {
+          "fg": "#a4dacf",
+          "bg": "#091322"
+        },
+        "code": {
+          "fg": "#a7caff",
+          "bg": "#091322"
+        },
+        "link": {
+          "fg": "#74e8ef",
+          "bg": "#091322"
+        },
+        "quote": {
+          "fg": "#7392a4",
+          "bg": "#091322"
+        },
+        "border": {
+          "fg": "#1e6879",
+          "bg": "#091322"
+        }
+      },
+      "sha256": "47cfb53a389ffeb7a6ee8be89f4d6f9dfd2e07ed0dc9d5dbc115af14fd23599f",
+      "text_sha256": "2ee4f687bdbb6d48ef518c187f2894f1ce7eae17fa250290b6cb80c3158a7b3e"
+    },
+    {
+      "file": "tight-intaglio-bronze.png",
+      "text": "tight-intaglio-bronze.txt",
+      "caption": "Intaglio / Bronze Housing (one-cell margin)",
+      "profile": "tight",
+      "layout": "review",
+      "theme": "intaglio-bronze",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "configured_artspace": {
+        "outer": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "maximum": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          2,
+          4,
+          26,
+          37
+        ],
+        "view": [
+          31,
+          4,
+          87,
+          19
+        ],
+        "edit": [
+          31,
+          26,
+          87,
+          15
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#eddfca",
+          "bg": "#080705"
+        },
+        "text": {
+          "fg": "#eddfca",
+          "bg": "#080705"
+        },
+        "heading": {
+          "fg": "#efb26f",
+          "bg": "#080705"
+        },
+        "code": {
+          "fg": "#efb26f",
+          "bg": "#080705"
+        },
+        "link": {
+          "fg": "#a9cdbb",
+          "bg": "#080705"
+        },
+        "quote": {
+          "fg": "#c87957",
+          "bg": "#080705"
+        },
+        "border": {
+          "fg": "#683e25",
+          "bg": "#080705"
+        }
+      },
+      "sha256": "d8ae9289586b8ad0616e32c9f41ec7069aef6858da7fd98fdbc7e50a7c4cea7d",
+      "text_sha256": "11059452bbc06682ab522413a9272ded4e6064564240ce57fb4c7fd4c5bbf0da"
+    },
+    {
+      "file": "tight-void-cathedral.png",
+      "text": "tight-void-cathedral.txt",
+      "caption": "Void Cathedral (one-cell margin)",
+      "profile": "tight",
+      "layout": "review",
+      "theme": "void-cathedral",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "configured_artspace": {
+        "outer": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "maximum": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          2,
+          4,
+          26,
+          37
+        ],
+        "view": [
+          31,
+          4,
+          87,
+          19
+        ],
+        "edit": [
+          31,
+          26,
+          87,
+          15
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#e4dcef",
+          "bg": "#100d19"
+        },
+        "text": {
+          "fg": "#e4dcef",
+          "bg": "#100d19"
+        },
+        "heading": {
+          "fg": "#c0a0f0",
+          "bg": "#100d19"
+        },
+        "code": {
+          "fg": "#e2bd8a",
+          "bg": "#100d19"
+        },
+        "link": {
+          "fg": "#a6cbdc",
+          "bg": "#100d19"
+        },
+        "quote": {
+          "fg": "#c481b3",
+          "bg": "#100d19"
+        },
+        "border": {
+          "fg": "#625276",
+          "bg": "#100d19"
+        }
+      },
+      "sha256": "bd90979abd2bf7d1336fde813b4dce9e16d6a6995726996a4163395b7b30cfe1",
+      "text_sha256": "64ea69e3e41f1528e0e6a0f42c426f6723814d784cdb79bab13d0755f9512ce2"
+    },
+    {
+      "file": "tight-restrained-monochrome.png",
+      "text": "tight-restrained-monochrome.txt",
+      "caption": "01 \u00b7 Restrained Monochrome (one-cell margin)",
+      "profile": "tight",
+      "layout": "review",
+      "theme": "restrained-monochrome",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "configured_artspace": {
+        "outer": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "maximum": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          2,
+          4,
+          26,
+          37
+        ],
+        "view": [
+          31,
+          4,
+          87,
+          19
+        ],
+        "edit": [
+          31,
+          26,
+          87,
+          15
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#e2e5e7",
+          "bg": "#101213"
+        },
+        "text": {
+          "fg": "#e2e5e7",
+          "bg": "#101213"
+        },
+        "heading": {
+          "fg": "#a4dacf",
+          "bg": "#101213"
+        },
+        "code": {
+          "fg": "#ccd4d8",
+          "bg": "#101213"
+        },
+        "link": {
+          "fg": "#ffffff",
+          "bg": "#101213"
+        },
+        "quote": {
+          "fg": "#838b90",
+          "bg": "#101213"
+        },
+        "border": {
+          "fg": "#737f86",
+          "bg": "#101213"
+        }
+      },
+      "sha256": "42598bb2e9f4f92bc57dbe98298d93acef298de7431214ffc564248494c2719f",
+      "text_sha256": "2cbd50645949dc351e63294f21b6fb0c9d4b641817bb19c7619bcfbe5b79562c"
+    },
+    {
+      "file": "tight-tidal-observatory.png",
+      "text": "tight-tidal-observatory.txt",
+      "caption": "Tidal Observatory (one-cell margin)",
+      "profile": "tight",
+      "layout": "review",
+      "theme": "tidal-observatory",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "configured_artspace": {
+        "outer": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "maximum": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          2,
+          4,
+          26,
+          37
+        ],
+        "view": [
+          31,
+          4,
+          87,
+          19
+        ],
+        "edit": [
+          31,
+          26,
+          87,
+          15
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#d7ecec",
+          "bg": "#081c29"
+        },
+        "text": {
+          "fg": "#d7ecec",
+          "bg": "#081c29"
+        },
+        "heading": {
+          "fg": "#77e3d4",
+          "bg": "#081c29"
+        },
+        "code": {
+          "fg": "#e9c48b",
+          "bg": "#081c29"
+        },
+        "link": {
+          "fg": "#84cfff",
+          "bg": "#081c29"
+        },
+        "quote": {
+          "fg": "#f0a59b",
+          "bg": "#081c29"
+        },
+        "border": {
+          "fg": "#365c70",
+          "bg": "#081c29"
+        }
+      },
+      "sha256": "af0229cd058dd70c63182643d17d9de4f13ab55c431c507e0ca9a94b52047f8b",
+      "text_sha256": "2c5f8edd03c89a58973c95863e6c50df7bc9ba12e24e1872d984e3edd8c5166d"
+    },
+    {
+      "file": "tight-reading.png",
+      "text": "tight-reading.txt",
+      "caption": "Reading with a one-cell margin",
+      "profile": "tight",
+      "layout": "reading",
+      "theme": "polar-blueprint",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "configured_artspace": {
+        "outer": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "maximum": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          2,
+          4,
+          26,
+          37
+        ],
+        "view": [
+          31,
+          4,
+          87,
+          37
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#213a51",
+          "bg": "#edf4f8"
+        },
+        "text": {
+          "fg": "#213a51",
+          "bg": "#edf4f8"
+        },
+        "heading": {
+          "fg": "#1e568e",
+          "bg": "#edf4f8"
+        },
+        "code": {
+          "fg": "#644c86",
+          "bg": "#edf4f8"
+        },
+        "link": {
+          "fg": "#135f7a",
+          "bg": "#edf4f8"
+        },
+        "quote": {
+          "fg": "#316e73",
+          "bg": "#edf4f8"
+        },
+        "border": {
+          "fg": "#8da7ba",
+          "bg": "#edf4f8"
+        }
+      },
+      "sha256": "675f3bf48fc7f8a2008bea882b7e38864404016de68471b375075c19ab27aba8",
+      "text_sha256": "2dd4427bd4f509d457234a5acb5236d02497d44e6645ace6f23de4a6cda65831"
+    },
+    {
+      "file": "palette-neon-circuitry-truecolour.png",
+      "text": "palette-neon-circuitry-truecolour.txt",
+      "caption": "02 \u00b7 Neon Circuitry / truecolour",
+      "profile": "tight",
+      "layout": "review",
+      "theme": "neon-circuitry",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "configured_artspace": {
+        "outer": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "maximum": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          2,
+          4,
+          26,
+          37
+        ],
+        "view": [
+          31,
+          4,
+          87,
+          19
+        ],
+        "edit": [
+          31,
+          26,
+          87,
+          15
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#d8e9f2",
+          "bg": "#091322"
+        },
+        "text": {
+          "fg": "#d8e9f2",
+          "bg": "#091322"
+        },
+        "heading": {
+          "fg": "#a4dacf",
+          "bg": "#091322"
+        },
+        "code": {
+          "fg": "#a7caff",
+          "bg": "#091322"
+        },
+        "link": {
+          "fg": "#74e8ef",
+          "bg": "#091322"
+        },
+        "quote": {
+          "fg": "#7392a4",
+          "bg": "#091322"
+        },
+        "border": {
+          "fg": "#1e6879",
+          "bg": "#091322"
+        }
+      },
+      "sha256": "47cfb53a389ffeb7a6ee8be89f4d6f9dfd2e07ed0dc9d5dbc115af14fd23599f",
+      "text_sha256": "2ee4f687bdbb6d48ef518c187f2894f1ce7eae17fa250290b6cb80c3158a7b3e"
+    },
+    {
+      "file": "palette-neon-circuitry-256.png",
+      "text": "palette-neon-circuitry-256.txt",
+      "caption": "02 \u00b7 Neon Circuitry / 256",
+      "profile": "tight",
+      "layout": "review",
+      "theme": "neon-circuitry",
+      "depth": "256",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "configured_artspace": {
+        "outer": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "maximum": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          2,
+          4,
+          26,
+          37
+        ],
+        "view": [
+          31,
+          4,
+          87,
+          19
+        ],
+        "edit": [
+          31,
+          26,
+          87,
+          15
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#e4e4e4",
+          "bg": "#121212"
+        },
+        "text": {
+          "fg": "#e4e4e4",
+          "bg": "#121212"
+        },
+        "heading": {
+          "fg": "#afd7d7",
+          "bg": "#121212"
+        },
+        "code": {
+          "fg": "#afd7ff",
+          "bg": "#121212"
+        },
+        "link": {
+          "fg": "#87d7ff",
+          "bg": "#121212"
+        },
+        "quote": {
+          "fg": "#5f87af",
+          "bg": "#121212"
+        },
+        "border": {
+          "fg": "#005f87",
+          "bg": "#121212"
+        }
+      },
+      "sha256": "376cf764c32af0abe394487f8c563a22c94ab58dd6c011c2a8288b439c4f0d7a",
+      "text_sha256": "2ee4f687bdbb6d48ef518c187f2894f1ce7eae17fa250290b6cb80c3158a7b3e"
+    },
+    {
+      "file": "palette-neon-circuitry-16.png",
+      "text": "palette-neon-circuitry-16.txt",
+      "caption": "02 \u00b7 Neon Circuitry / 16",
+      "profile": "tight",
+      "layout": "review",
+      "theme": "neon-circuitry",
+      "depth": "16",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "configured_artspace": {
+        "outer": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "maximum": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          2,
+          4,
+          26,
+          37
+        ],
+        "view": [
+          31,
+          4,
+          87,
+          19
+        ],
+        "edit": [
+          31,
+          26,
+          87,
+          15
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#ffffff",
+          "bg": "#000000"
+        },
+        "text": {
+          "fg": "#ffffff",
+          "bg": "#000000"
+        },
+        "heading": {
+          "fg": "#c0c0c0",
+          "bg": "#000000"
+        },
+        "code": {
+          "fg": "#c0c0c0",
+          "bg": "#000000"
+        },
+        "link": {
+          "fg": "#c0c0c0",
+          "bg": "#000000"
+        },
+        "quote": {
+          "fg": "#808080",
+          "bg": "#000000"
+        },
+        "border": {
+          "fg": "#008080",
+          "bg": "#000000"
+        }
+      },
+      "sha256": "bf51df2290c6af323615d8a381e031f1222a63bab162961fb03d16e84cb2e5de",
+      "text_sha256": "2ee4f687bdbb6d48ef518c187f2894f1ce7eae17fa250290b6cb80c3158a7b3e"
+    },
+    {
+      "file": "palette-neon-circuitry-mono.png",
+      "text": "palette-neon-circuitry-mono.txt",
+      "caption": "02 \u00b7 Neon Circuitry / mono",
+      "profile": "tight",
+      "layout": "review",
+      "theme": "neon-circuitry",
+      "depth": "mono",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "configured_artspace": {
+        "outer": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "maximum": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          2,
+          4,
+          26,
+          37
+        ],
+        "view": [
+          31,
+          4,
+          87,
+          19
+        ],
+        "edit": [
+          31,
+          26,
+          87,
+          15
+        ]
+      },
+      "resolved_role_colours": {},
+      "sha256": "1856dccbcd9ed169886d0e01887ebd85b86115a2ecece46b6ea0416576a7a7f1",
+      "text_sha256": "fb6f87200b8c86f793719a8a7a6e909e71612dfe997e2d6f36ddeb97f863ba7e"
+    },
+    {
+      "file": "palette-polar-blueprint-truecolour.png",
+      "text": "palette-polar-blueprint-truecolour.txt",
+      "caption": "Polar Blueprint / truecolour",
+      "profile": "tight",
+      "layout": "review",
+      "theme": "polar-blueprint",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "configured_artspace": {
+        "outer": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "maximum": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          2,
+          4,
+          26,
+          37
+        ],
+        "view": [
+          31,
+          4,
+          87,
+          19
+        ],
+        "edit": [
+          31,
+          26,
+          87,
+          15
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#213a51",
+          "bg": "#edf4f8"
+        },
+        "text": {
+          "fg": "#213a51",
+          "bg": "#edf4f8"
+        },
+        "heading": {
+          "fg": "#1e568e",
+          "bg": "#edf4f8"
+        },
+        "code": {
+          "fg": "#644c86",
+          "bg": "#edf4f8"
+        },
+        "link": {
+          "fg": "#135f7a",
+          "bg": "#edf4f8"
+        },
+        "quote": {
+          "fg": "#316e73",
+          "bg": "#edf4f8"
+        },
+        "border": {
+          "fg": "#8da7ba",
+          "bg": "#edf4f8"
+        }
+      },
+      "sha256": "86c39e2bebb52d811267d52aae8e4e655d5ad808e19270ed05d1b9491875d4fe",
+      "text_sha256": "602574f7217e0dee64ce2691a6b1433b205e75a39719981891751d5ebd8fe7a1"
+    },
+    {
+      "file": "palette-polar-blueprint-256.png",
+      "text": "palette-polar-blueprint-256.txt",
+      "caption": "Polar Blueprint / 256",
+      "profile": "tight",
+      "layout": "review",
+      "theme": "polar-blueprint",
+      "depth": "256",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "configured_artspace": {
+        "outer": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "maximum": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          2,
+          4,
+          26,
+          37
+        ],
+        "view": [
+          31,
+          4,
+          87,
+          19
+        ],
+        "edit": [
+          31,
+          26,
+          87,
+          15
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#3a3a3a",
+          "bg": "#eeeeee"
+        },
+        "text": {
+          "fg": "#3a3a3a",
+          "bg": "#eeeeee"
+        },
+        "heading": {
+          "fg": "#005f87",
+          "bg": "#eeeeee"
+        },
+        "code": {
+          "fg": "#5f5f87",
+          "bg": "#eeeeee"
+        },
+        "link": {
+          "fg": "#005f87",
+          "bg": "#eeeeee"
+        },
+        "quote": {
+          "fg": "#585858",
+          "bg": "#eeeeee"
+        },
+        "border": {
+          "fg": "#87afaf",
+          "bg": "#eeeeee"
+        }
+      },
+      "sha256": "28954bc54a1d69e4b475a533fc1f472509a5a116536d5f284d790e71607faec3",
+      "text_sha256": "602574f7217e0dee64ce2691a6b1433b205e75a39719981891751d5ebd8fe7a1"
+    },
+    {
+      "file": "palette-polar-blueprint-16.png",
+      "text": "palette-polar-blueprint-16.txt",
+      "caption": "Polar Blueprint / 16",
+      "profile": "tight",
+      "layout": "review",
+      "theme": "polar-blueprint",
+      "depth": "16",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "configured_artspace": {
+        "outer": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "maximum": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          2,
+          4,
+          26,
+          37
+        ],
+        "view": [
+          31,
+          4,
+          87,
+          19
+        ],
+        "edit": [
+          31,
+          26,
+          87,
+          15
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#000080",
+          "bg": "#ffffff"
+        },
+        "text": {
+          "fg": "#000080",
+          "bg": "#ffffff"
+        },
+        "heading": {
+          "fg": "#008080",
+          "bg": "#ffffff"
+        },
+        "code": {
+          "fg": "#808080",
+          "bg": "#ffffff"
+        },
+        "link": {
+          "fg": "#008080",
+          "bg": "#ffffff"
+        },
+        "quote": {
+          "fg": "#008080",
+          "bg": "#ffffff"
+        },
+        "border": {
+          "fg": "#c0c0c0",
+          "bg": "#ffffff"
+        }
+      },
+      "sha256": "e13025bbc62f2ba495ca85361484dcebf11476a4f44092afa6aa2908147f3830",
+      "text_sha256": "602574f7217e0dee64ce2691a6b1433b205e75a39719981891751d5ebd8fe7a1"
+    },
+    {
+      "file": "palette-polar-blueprint-mono.png",
+      "text": "palette-polar-blueprint-mono.txt",
+      "caption": "Polar Blueprint / mono",
+      "profile": "tight",
+      "layout": "review",
+      "theme": "polar-blueprint",
+      "depth": "mono",
+      "unicode": true,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "configured_artspace": {
+        "outer": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "maximum": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          2,
+          4,
+          26,
+          37
+        ],
+        "view": [
+          31,
+          4,
+          87,
+          19
+        ],
+        "edit": [
+          31,
+          26,
+          87,
+          15
+        ]
+      },
+      "resolved_role_colours": {},
+      "sha256": "c0db4a7ead839939fa3d3d25ff8c729460c4a5e5c53bab0cc2302c550e97bdf9",
+      "text_sha256": "7ca665d9e10ed065fd99184753930d3f6cca1942661de7a527723fa6a1c07958"
+    },
+    {
+      "file": "palette-ascii.png",
+      "text": "palette-ascii.txt",
+      "caption": "ASCII display",
+      "profile": "tight",
+      "layout": "review",
+      "theme": "polar-blueprint",
+      "depth": "truecolour",
+      "unicode": false,
+      "high_contrast": false,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "configured_artspace": {
+        "outer": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "maximum": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          2,
+          4,
+          26,
+          37
+        ],
+        "view": [
+          31,
+          4,
+          87,
+          19
+        ],
+        "edit": [
+          31,
+          26,
+          87,
+          15
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#213a51",
+          "bg": "#edf4f8"
+        },
+        "text": {
+          "fg": "#213a51",
+          "bg": "#edf4f8"
+        },
+        "heading": {
+          "fg": "#1e568e",
+          "bg": "#edf4f8"
+        },
+        "code": {
+          "fg": "#644c86",
+          "bg": "#edf4f8"
+        },
+        "link": {
+          "fg": "#135f7a",
+          "bg": "#edf4f8"
+        },
+        "quote": {
+          "fg": "#316e73",
+          "bg": "#edf4f8"
+        },
+        "border": {
+          "fg": "#8da7ba",
+          "bg": "#edf4f8"
+        }
+      },
+      "sha256": "d649a39007f171e674555f414ce3085f6a23e4ccfb55c9b68f8f9386c627f5d4",
+      "text_sha256": "f57b6b72640428372997000205f0fe6f07e51e95bf97c025bc28d1b15b86ed87"
+    },
+    {
+      "file": "palette-high-contrast.png",
+      "text": "palette-high-contrast.txt",
+      "caption": "High contrast",
+      "profile": "tight",
+      "layout": "review",
+      "theme": "polar-blueprint",
+      "depth": "truecolour",
+      "unicode": true,
+      "high_contrast": true,
+      "geometry": [
+        120,
+        44
+      ],
+      "margins": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "configured_artspace": {
+        "outer": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "maximum": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "border_extra": 0,
+        "divider_extra": 0,
+        "spacer_extra": 0,
+        "band_maximum": 0
+      },
+      "extra_border": 0,
+      "tile_contents": {
+        "contents": [
+          2,
+          4,
+          26,
+          37
+        ],
+        "view": [
+          31,
+          4,
+          87,
+          19
+        ],
+        "edit": [
+          31,
+          26,
+          87,
+          15
+        ]
+      },
+      "resolved_role_colours": {
+        "background": {
+          "fg": "#ffffff",
+          "bg": "#000000"
+        },
+        "text": {
+          "fg": "#ffffff",
+          "bg": "#000000"
+        },
+        "heading": {
+          "fg": "#ffffff",
+          "bg": "#000000"
+        },
+        "code": {
+          "fg": "#ffffff",
+          "bg": "#000000"
+        },
+        "link": {
+          "fg": "#ffffff",
+          "bg": "#000000"
+        },
+        "quote": {
+          "fg": "#ffffff",
+          "bg": "#000000"
+        },
+        "border": {
+          "fg": "#ffffff",
+          "bg": "#000000"
+        }
+      },
+      "sha256": "d899f56a7c697923190651c656cac3f45a9a5a23c4c3a64b9c8177183634f3a8",
+      "text_sha256": "3d0924b3b7f6710534003e819866def9ba6c18652ae5ecebdcc8ebe1de94461d"
+    }
+  ]
+}
